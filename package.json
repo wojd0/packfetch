@@ -1,0 +1,41 @@
+{
+  "name": "jsfetch",
+  "version": "1.0.0",
+  "description": "Run fastfetch with npx: show the system information summary of your machine with one command.",
+  "keywords": [
+    "fastfetch",
+    "neofetch",
+    "fetch",
+    "system-information",
+    "sysinfo",
+    "cli",
+    "npx"
+  ],
+  "homepage": "https://github.com/wojd0/jsfetch#readme",
+  "bugs": {
+    "url": "https://github.com/wojd0/jsfetch/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wojd0/jsfetch.git"
+  },
+  "license": "MIT",
+  "author": "Wojciech Duda",
+  "type": "module",
+  "bin": {
+    "jsfetch": "bin/jsfetch.js"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "fastfetch.json",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "update-fastfetch": "node scripts/update-fastfetch.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
