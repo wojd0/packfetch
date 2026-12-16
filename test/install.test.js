@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { cacheRoot, ensureFastfetch, sha256 } from "../lib/install.js";
 import { makeTarGz, makeZip } from "./helpers.js";
 
+const pathExecutable = process.platform === "win32" ? "fastfetch.exe" : "fastfetch";
 const linux = { platform: "linux", arch: "x64", libc: "glibc", libcVersion: "2.39" };
 
 function setup(t, archive, file = "fastfetch-linux-amd64.tar.gz", target = "linux-amd64") {
@@ -80,9 +81,9 @@ test("reports an unsupported platform", async (t) => {
 
 test("uses fastfetch from PATH on a platform without a prebuilt build", async (t) => {
   const context = setup(t, Buffer.alloc(0));
-  writeFileSync(path.join(context.cache, "fastfetch"), "");
+  writeFileSync(path.join(context.cache, pathExecutable), "");
   context.env.PATH = context.cache;
-  assert.equal(await ensureFastfetch({ ...context, system: { platform: "aix", arch: "ppc64" } }), path.join(context.cache, "fastfetch"));
+  assert.equal(await ensureFastfetch({ ...context, system: { platform: "aix", arch: "ppc64" } }), path.join(context.cache, pathExecutable));
 });
 
 test("refuses a macOS build that needs a newer macOS", async (t) => {
@@ -92,9 +93,9 @@ test("refuses a macOS build that needs a newer macOS", async (t) => {
   await assert.rejects(ensureFastfetch({ ...context, system: oldMac }), /needs macOS 26\.0 or later.*brew install fastfetch/);
   assert.equal(context.requests.length, 0);
 
-  writeFileSync(path.join(context.cache, "fastfetch"), "");
+  writeFileSync(path.join(context.cache, pathExecutable), "");
   context.env.PATH = context.cache;
-  assert.equal(await ensureFastfetch({ ...context, system: oldMac }), path.join(context.cache, "fastfetch"));
+  assert.equal(await ensureFastfetch({ ...context, system: oldMac }), path.join(context.cache, pathExecutable));
 });
 
 test("selects a cache directory for each platform", () => {

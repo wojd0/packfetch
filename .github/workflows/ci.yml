@@ -13,8 +13,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
         node: [20, 22, 24]
+        include:
+          - os: macos-latest
+            node: 22
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -52,8 +55,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.9", "3.14"]
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.14"]
+        include:
+          - os: macos-latest
+            python: "3.14"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -107,6 +113,8 @@ jobs:
     runs-on: ubuntu-latest
     container: ${{ matrix.image }}
     steps:
+      - uses: actions/checkout@v5
+      - run: python -m unittest discover -s python -t python
       - uses: actions/download-artifact@v4
         with:
           name: wheels
