@@ -1,5 +1,5 @@
 {
-  "name": "jsfetch",
+  "name": "boxfetch",
   "version": "1.0.0",
   "description": "Run fastfetch with npx: show the system information summary of your machine with one command.",
   "keywords": [
@@ -9,21 +9,23 @@
     "system-information",
     "sysinfo",
     "cli",
-    "npx"
+    "npx",
+    "uvx",
+    "pipx"
   ],
-  "homepage": "https://github.com/wojd0/jsfetch#readme",
+  "homepage": "https://github.com/wojd0/boxfetch#readme",
   "bugs": {
-    "url": "https://github.com/wojd0/jsfetch/issues"
+    "url": "https://github.com/wojd0/boxfetch/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/wojd0/jsfetch.git"
+    "url": "git+https://github.com/wojd0/boxfetch.git"
   },
   "license": "MIT",
   "author": "Wojciech Duda",
   "type": "module",
   "bin": {
-    "jsfetch": "bin/jsfetch.js"
+    "boxfetch": "bin/boxfetch.js"
   },
   "files": [
     "bin",
@@ -33,6 +35,8 @@
   ],
   "scripts": {
     "test": "node --test",
+    "test:python": "python3 -m unittest discover -s python -t python",
+    "build:wheels": "python3 scripts/build_wheels.py",
     "update-fastfetch": "node scripts/update-fastfetch.js"
   },
   "engines": {

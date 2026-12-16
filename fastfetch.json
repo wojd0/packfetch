@@ -70,7 +70,8 @@
     "macos-universal": {
       "file": "fastfetch-macos-universal.tar.gz",
       "size": 2096852,
-      "sha256": "6da1b4fc3bc6276f962cd2d10ff237e1ddc2d356a5da8908db8208e330faa415"
+      "sha256": "6da1b4fc3bc6276f962cd2d10ff237e1ddc2d356a5da8908db8208e330faa415",
+      "minOs": "26.0"
     },
     "musl-amd64": {
       "file": "fastfetch-musl-amd64.tar.gz",

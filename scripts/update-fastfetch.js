@@ -1,6 +1,9 @@
 #!/usr/bin/env node
-import { writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { extractArchive } from "../lib/archive.js";
 
 const repo = "fastfetch-cli/fastfetch";
 const manifestUrl = new URL("../fastfetch.json", import.meta.url);
@@ -31,7 +34,7 @@ const targets = [
 
 async function getRelease(tag) {
   const path = tag ? `tags/${encodeURIComponent(tag)}` : "latest";
-  const headers = { accept: "application/vnd.github+json", "user-agent": "jsfetch-update-script" };
+  const headers = { accept: "application/vnd.github+json", "user-agent": "boxfetch-update-script" };
   if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   const response = await fetch(`https://api.github.com/repos/${repo}/releases/${path}`, { headers });
   if (!response.ok) throw new Error(`GitHub API request failed: ${response.status} ${response.statusText}`);
@@ -60,6 +63,65 @@ function pickAsset(release, target) {
   return undefined;
 }
 
+export function machoMinimumOs(buffer) {
+  const versions = [];
+  const readSlice = (slice) => {
+    if (slice.readUInt32LE(0) !== 0xfeedfacf) return;
+    const commandCount = slice.readUInt32LE(16);
+    let offset = 32;
+    for (let index = 0; index < commandCount; index++) {
+      const command = slice.readUInt32LE(offset);
+      const size = slice.readUInt32LE(offset + 4);
+      let encoded;
+      if (command === 0x32) encoded = slice.readUInt32LE(offset + 12);
+      if (command === 0x24) encoded = slice.readUInt32LE(offset + 8);
+      if (encoded !== undefined) versions.push(`${encoded >>> 16}.${(encoded >>> 8) & 0xff}`);
+      offset += size;
+    }
+  };
+  if (buffer.readUInt32BE(0) === 0xcafebabe) {
+    const count = buffer.readUInt32BE(4);
+    for (let index = 0; index < count; index++) {
+      const entry = 8 + index * 20;
+      const start = buffer.readUInt32BE(entry + 8);
+      readSlice(buffer.subarray(start, start + buffer.readUInt32BE(entry + 12)));
+    }
+  } else {
+    readSlice(buffer);
+  }
+  return versions.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0];
+}
+
+async function findFile(directory, name) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const full = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      const found = await findFile(full, name);
+      if (found) return found;
+    } else if (entry.name === name) {
+      return full;
+    }
+  }
+  return undefined;
+}
+
+async function readMinimumMacos(url, file, sha256) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Cannot download ${url}: ${response.status}`);
+  const archive = Buffer.from(await response.arrayBuffer());
+  const { createHash } = await import("node:crypto");
+  if (createHash("sha256").update(archive).digest("hex") !== sha256) throw new Error(`Checksum mismatch for ${file}`);
+  const directory = await mkdtemp(path.join(os.tmpdir(), "boxfetch-update-"));
+  try {
+    extractArchive(archive, file, directory);
+    const executable = await findFile(directory, "fastfetch");
+    if (!executable) throw new Error(`${file} does not contain fastfetch`);
+    return machoMinimumOs(await readFile(executable));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
 export async function updateManifest(tag) {
   const release = await getRelease(tag);
   const checksums = await getChecksums(release);
@@ -77,6 +139,10 @@ export async function updateManifest(tag) {
       throw new Error(`Checksum mismatch between the GitHub digest and SHA256SUMS.txt for ${asset.name}`);
     }
     assets[target] = { file: asset.name, size: asset.size, sha256 };
+    if (target.startsWith("macos-")) {
+      const minOs = await readMinimumMacos(asset.browser_download_url, asset.name, sha256);
+      if (minOs) assets[target].minOs = minOs;
+    }
   }
   const manifest = {
     version: release.tag_name,

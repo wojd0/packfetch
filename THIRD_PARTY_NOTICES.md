@@ -1,6 +1,6 @@
 # Third-party notices
 
-jsfetch downloads and runs [fastfetch](https://github.com/fastfetch-cli/fastfetch). jsfetch does not change fastfetch. The fastfetch license follows.
+boxfetch downloads and runs [fastfetch](https://github.com/fastfetch-cli/fastfetch). boxfetch does not change fastfetch. The fastfetch license follows.
 
 ```text
 MIT License

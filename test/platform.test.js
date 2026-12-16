@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadManifest } from "../lib/install.js";
-import { resolveTarget } from "../lib/platform.js";
+import { macosVersionFromDarwin, meetsMinimumOs, resolveTarget } from "../lib/platform.js";
 
 const cases = [
   [{ platform: "darwin", arch: "arm64" }, "macos-universal"],
@@ -48,4 +48,20 @@ test("the manifest has an asset for each target that resolveTarget can return", 
     assert.match(asset.sha256, /^[0-9a-f]{64}$/);
     assert.match(asset.file, /^fastfetch-.+\.(tar\.gz|zip)$/);
   }
+});
+
+test("maps Darwin kernel versions to macOS versions", () => {
+  assert.equal(macosVersionFromDarwin("25.1.0"), "26.1");
+  assert.equal(macosVersionFromDarwin("24.6.0"), "15.6");
+  assert.equal(macosVersionFromDarwin("20.0.0"), "11.0");
+  assert.equal(macosVersionFromDarwin("19.6.0"), "10.15");
+});
+
+test("checks the minimum macOS version of an asset", () => {
+  const asset = { minOs: "26.0" };
+  assert.equal(meetsMinimumOs(asset, { platform: "darwin", macosVersion: "26.0" }), true);
+  assert.equal(meetsMinimumOs(asset, { platform: "darwin", macosVersion: "27.1" }), true);
+  assert.equal(meetsMinimumOs(asset, { platform: "darwin", macosVersion: "15.7" }), false);
+  assert.equal(meetsMinimumOs({}, { platform: "darwin", macosVersion: "11.0" }), true);
+  assert.equal(meetsMinimumOs(asset, { platform: "linux" }), true);
 });

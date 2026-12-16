@@ -9,7 +9,7 @@ import { makeTarGz, makeZip } from "./helpers.js";
 const linux = { platform: "linux", arch: "x64", libc: "glibc", libcVersion: "2.39" };
 
 function setup(t, archive, file = "fastfetch-linux-amd64.tar.gz", target = "linux-amd64") {
-  const cache = mkdtempSync(path.join(os.tmpdir(), "jsfetch-cache-"));
+  const cache = mkdtempSync(path.join(os.tmpdir(), "boxfetch-cache-"));
   t.after(() => rmSync(cache, { recursive: true, force: true }));
   const requests = [];
   const manifest = {
@@ -21,7 +21,7 @@ function setup(t, archive, file = "fastfetch-linux-amd64.tar.gz", target = "linu
     requests.push(url);
     return archive;
   };
-  return { cache, requests, manifest, fetchArchive, env: { JSFETCH_CACHE_DIR: cache }, log: () => {} };
+  return { cache, requests, manifest, fetchArchive, env: { BOXFETCH_CACHE_DIR: cache }, log: () => {} };
 }
 
 test("downloads, verifies, extracts, and caches fastfetch", async (t) => {
@@ -58,17 +58,17 @@ test("rejects an archive without the fastfetch executable", async (t) => {
   await assert.rejects(ensureFastfetch({ ...context, system: linux }), /does not contain fastfetch/);
 });
 
-test("uses JSFETCH_DOWNLOAD_BASE as the download mirror", async (t) => {
+test("uses BOXFETCH_DOWNLOAD_BASE as the download mirror", async (t) => {
   const archive = makeTarGz([{ name: "x/usr/bin/fastfetch", data: "bin" }]);
   const context = setup(t, archive);
-  context.env.JSFETCH_DOWNLOAD_BASE = "https://mirror.test/ff/";
+  context.env.BOXFETCH_DOWNLOAD_BASE = "https://mirror.test/ff/";
   await ensureFastfetch({ ...context, system: linux });
   assert.deepEqual(context.requests, ["https://mirror.test/ff/fastfetch-linux-amd64.tar.gz"]);
 });
 
-test("uses JSFETCH_BINARY without a download", async (t) => {
+test("uses BOXFETCH_BINARY without a download", async (t) => {
   const context = setup(t, Buffer.alloc(0));
-  context.env.JSFETCH_BINARY = "/opt/fastfetch";
+  context.env.BOXFETCH_BINARY = "/opt/fastfetch";
   assert.equal(await ensureFastfetch({ ...context, system: linux }), path.resolve("/opt/fastfetch"));
   assert.equal(context.requests.length, 0);
 });
@@ -85,10 +85,22 @@ test("uses fastfetch from PATH on a platform without a prebuilt build", async (t
   assert.equal(await ensureFastfetch({ ...context, system: { platform: "aix", arch: "ppc64" } }), path.join(context.cache, "fastfetch"));
 });
 
+test("refuses a macOS build that needs a newer macOS", async (t) => {
+  const context = setup(t, Buffer.alloc(0), "fastfetch-macos-universal.tar.gz", "macos-universal");
+  context.manifest.assets["macos-universal"].minOs = "26.0";
+  const oldMac = { platform: "darwin", arch: "arm64", macosVersion: "15.5" };
+  await assert.rejects(ensureFastfetch({ ...context, system: oldMac }), /needs macOS 26\.0 or later.*brew install fastfetch/);
+  assert.equal(context.requests.length, 0);
+
+  writeFileSync(path.join(context.cache, "fastfetch"), "");
+  context.env.PATH = context.cache;
+  assert.equal(await ensureFastfetch({ ...context, system: oldMac }), path.join(context.cache, "fastfetch"));
+});
+
 test("selects a cache directory for each platform", () => {
-  assert.equal(cacheRoot({ JSFETCH_CACHE_DIR: "/c" }, "linux", "/h"), path.resolve("/c"));
-  assert.equal(cacheRoot({}, "linux", "/h"), path.join("/h", ".cache", "jsfetch"));
-  assert.equal(cacheRoot({ XDG_CACHE_HOME: "/x" }, "linux", "/h"), path.join("/x", "jsfetch"));
-  assert.equal(cacheRoot({}, "darwin", "/h"), path.join("/h", "Library", "Caches", "jsfetch"));
-  assert.equal(cacheRoot({ LOCALAPPDATA: "C:\\L" }, "win32", "/h"), path.join("C:\\L", "jsfetch", "Cache"));
+  assert.equal(cacheRoot({ BOXFETCH_CACHE_DIR: "/c" }, "linux", "/h"), path.resolve("/c"));
+  assert.equal(cacheRoot({}, "linux", "/h"), path.join("/h", ".cache", "boxfetch"));
+  assert.equal(cacheRoot({ XDG_CACHE_HOME: "/x" }, "linux", "/h"), path.join("/x", "boxfetch"));
+  assert.equal(cacheRoot({}, "darwin", "/h"), path.join("/h", "Library", "Caches", "boxfetch"));
+  assert.equal(cacheRoot({ LOCALAPPDATA: "C:\\L" }, "win32", "/h"), path.join("C:\\L", "boxfetch", "Cache"));
 });
