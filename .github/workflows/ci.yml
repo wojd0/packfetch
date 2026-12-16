@@ -28,8 +28,8 @@ jobs:
       - name: Install fastfetch on macOS before 26
         if: runner.os == 'macOS'
         run: if [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 26 ]; then brew install fastfetch; fi
-      - run: node bin/boxfetch.js --version
-      - run: node bin/boxfetch.js --pipe --logo none
+      - run: node bin/packfetch.js --version
+      - run: node bin/packfetch.js --pipe --logo none
 
   node-alpine:
     runs-on: ubuntu-latest
@@ -37,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: npm test
-      - run: node bin/boxfetch.js --version
+      - run: node bin/packfetch.js --version
 
   npm-package:
     runs-on: ubuntu-latest
@@ -49,7 +49,7 @@ jobs:
       - run: npm pack --dry-run
       - run: |
           npm pack
-          npx --yes --package ./boxfetch-*.tgz boxfetch --version
+          npx --yes --package ./packfetch-*.tgz packfetch --version
 
   python:
     strategy:
@@ -100,10 +100,10 @@ jobs:
       - name: Install fastfetch on macOS before 26
         if: runner.os == 'macOS'
         run: if [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 26 ]; then brew install fastfetch; fi
-      - run: pip install --no-index --find-links dist boxfetch
-      - run: boxfetch --version
+      - run: pip install --no-index --find-links dist packfetch
+      - run: packfetch --version
       - run: pip install uv
-      - run: uvx --no-cache --no-index --find-links dist boxfetch --version
+      - run: uvx --no-cache --no-index --find-links dist packfetch --version
 
   wheel-install-container:
     needs: wheels
@@ -120,5 +120,5 @@ jobs:
         with:
           name: wheels
           path: dist
-      - run: pip install --no-index --find-links dist boxfetch
-      - run: boxfetch --version
+      - run: pip install --no-index --find-links dist packfetch
+      - run: packfetch --version

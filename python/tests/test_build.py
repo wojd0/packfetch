@@ -5,7 +5,7 @@ import os
 import zipfile
 import unittest
 
-from boxfetch import _core
+from packfetch import _core
 
 from .helpers import TempDirMixin, make_tar_gz, make_zip
 
@@ -29,7 +29,7 @@ class BuildWheelsTest(TempDirMixin, unittest.TestCase):
 
     def assert_valid_record(self, wheel):
         with zipfile.ZipFile(wheel) as archive:
-            record = archive.read("boxfetch-1.2.3.dist-info/RECORD").decode().splitlines()
+            record = archive.read("packfetch-1.2.3.dist-info/RECORD").decode().splitlines()
             listed = set()
             for line in record:
                 name, digest, size = line.rsplit(",", 2)
@@ -49,22 +49,22 @@ class BuildWheelsTest(TempDirMixin, unittest.TestCase):
             ("ff/usr/share/fastfetch/presets/all.jsonc", b"{}", 0o644),
         ])
         wheel = self.build("linux-amd64-polyfilled", "fastfetch-linux-amd64-polyfilled.tar.gz", archive)
-        self.assertEqual(os.path.basename(wheel), "boxfetch-1.2.3-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl")
+        self.assertEqual(os.path.basename(wheel), "packfetch-1.2.3-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl")
         with zipfile.ZipFile(wheel) as wheel_archive:
             names = wheel_archive.namelist()
-            executable = wheel_archive.getinfo("boxfetch/_fastfetch/ff/usr/bin/fastfetch")
+            executable = wheel_archive.getinfo("packfetch/_fastfetch/ff/usr/bin/fastfetch")
             self.assertEqual((executable.external_attr >> 16) & 0o777, 0o755)
-            self.assertIn("boxfetch/_fastfetch/ff/usr/share/fastfetch/presets/all.jsonc", names)
-            self.assertNotIn("boxfetch/_fastfetch/ff/usr/bin/flashfetch", names)
-            self.assertIn("boxfetch/_fastfetch/.boxfetch-install.json", names)
-            self.assertIn("boxfetch/fastfetch.json", names)
-            wheel_file = wheel_archive.read("boxfetch-1.2.3.dist-info/WHEEL").decode()
+            self.assertIn("packfetch/_fastfetch/ff/usr/share/fastfetch/presets/all.jsonc", names)
+            self.assertNotIn("packfetch/_fastfetch/ff/usr/bin/flashfetch", names)
+            self.assertIn("packfetch/_fastfetch/.packfetch-install.json", names)
+            self.assertIn("packfetch/fastfetch.json", names)
+            wheel_file = wheel_archive.read("packfetch-1.2.3.dist-info/WHEEL").decode()
             self.assertIn("Root-Is-Purelib: false", wheel_file)
             self.assertIn("Tag: py3-none-manylinux_2_17_x86_64", wheel_file)
             self.assertIn("Tag: py3-none-manylinux2014_x86_64", wheel_file)
-            self.assertIn("boxfetch = boxfetch:main", wheel_archive.read("boxfetch-1.2.3.dist-info/entry_points.txt").decode())
-            metadata = wheel_archive.read("boxfetch-1.2.3.dist-info/METADATA").decode()
-            self.assertIn("Name: boxfetch\nVersion: 1.2.3\n", metadata)
+            self.assertIn("packfetch = packfetch:main", wheel_archive.read("packfetch-1.2.3.dist-info/entry_points.txt").decode())
+            metadata = wheel_archive.read("packfetch-1.2.3.dist-info/METADATA").decode()
+            self.assertIn("Name: packfetch\nVersion: 1.2.3\n", metadata)
             self.assertIn("License-Expression: MIT", metadata)
         self.assert_valid_record(wheel)
 
@@ -77,26 +77,26 @@ class BuildWheelsTest(TempDirMixin, unittest.TestCase):
         wheel = self.build("windows-amd64", "fastfetch-windows-amd64.zip", make_zip([("fastfetch.exe", b"exe"), ("lua55.dll", b"dll")]))
         self.assertTrue(wheel.endswith("-py3-none-win_amd64.whl"))
         with zipfile.ZipFile(wheel) as archive:
-            self.assertIn("boxfetch/_fastfetch/lua55.dll", archive.namelist())
+            self.assertIn("packfetch/_fastfetch/lua55.dll", archive.namelist())
 
     def test_pure_wheel(self):
         out = self.make_temp_dir()
         manifest = {"version": "9.9.9", "downloadBase": "https://example.test", "assets": {}}
         wheel = build_wheels.build(out, ["any"], manifest, None, None, INFO, lambda message: None)[0]
-        self.assertTrue(wheel.endswith("boxfetch-1.2.3-py3-none-any.whl"))
+        self.assertTrue(wheel.endswith("packfetch-1.2.3-py3-none-any.whl"))
         with zipfile.ZipFile(wheel) as archive:
-            self.assertFalse(any(name.startswith("boxfetch/_fastfetch/") for name in archive.namelist()))
-            self.assertIn("Root-Is-Purelib: true", archive.read("boxfetch-1.2.3.dist-info/WHEEL").decode())
+            self.assertFalse(any(name.startswith("packfetch/_fastfetch/") for name in archive.namelist()))
+            self.assertIn("Root-Is-Purelib: true", archive.read("packfetch-1.2.3.dist-info/WHEEL").decode())
         self.assert_valid_record(wheel)
 
     def test_checksum_mismatch(self):
         manifest = {"version": "9.9.9", "downloadBase": "https://example.test", "assets": {"linux-amd64": {"file": "a.tar.gz", "size": 1, "sha256": "0" * 64}}}
-        with self.assertRaisesRegex(_core.BoxfetchError, "Checksum mismatch"):
+        with self.assertRaisesRegex(_core.PackfetchError, "Checksum mismatch"):
             build_wheels.build(self.make_temp_dir(), ["linux-amd64"], manifest, lambda url: b"x", None, INFO, lambda message: None)
 
     def test_readme_links_become_absolute(self):
         text = build_wheels.absolute_links("[a](LICENSE) [b](https://x.test) [c](#usage)")
-        self.assertEqual(text, "[a](https://github.com/wojd0/boxfetch/blob/main/LICENSE) [b](https://x.test) [c](#usage)")
+        self.assertEqual(text, "[a](https://github.com/wojd0/packfetch/blob/main/LICENSE) [b](https://x.test) [c](#usage)")
 
 
 if __name__ == "__main__":

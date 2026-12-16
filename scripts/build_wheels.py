@@ -13,9 +13,9 @@ import zipfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
 sys.path.insert(0, os.path.join(ROOT, "python"))
 
-from boxfetch import _core  # noqa: E402
+from packfetch import _core  # noqa: E402
 
-REPOSITORY = "https://github.com/wojd0/boxfetch"
+REPOSITORY = "https://github.com/wojd0/packfetch"
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 
 PLATFORM_TAGS = {
@@ -74,7 +74,7 @@ def platform_tags(target, asset):
 def metadata(info):
     lines = [
         "Metadata-Version: 2.4",
-        "Name: boxfetch",
+        "Name: packfetch",
         "Version: " + info["version"],
         "Summary: " + info["summary"],
         "Author: " + info["author"],
@@ -105,16 +105,16 @@ def record_line(name, data):
 
 
 def write_wheel(out_dir, info, tags, files):
-    dist_info = "boxfetch-{}.dist-info".format(info["version"])
+    dist_info = "packfetch-{}.dist-info".format(info["version"])
     pure = tags == ["any"]
     wheel_file = "\n".join(
-        ["Wheel-Version: 1.0", "Generator: boxfetch build_wheels.py", "Root-Is-Purelib: " + ("true" if pure else "false")]
+        ["Wheel-Version: 1.0", "Generator: packfetch build_wheels.py", "Root-Is-Purelib: " + ("true" if pure else "false")]
         + ["Tag: py3-none-" + tag for tag in tags]
     ) + "\n"
     files = dict(files)
     files[dist_info + "/METADATA"] = (metadata(info).encode("utf-8"), 0o644)
     files[dist_info + "/WHEEL"] = (wheel_file.encode("utf-8"), 0o644)
-    files[dist_info + "/entry_points.txt"] = (b"[console_scripts]\nboxfetch = boxfetch:main\n", 0o644)
+    files[dist_info + "/entry_points.txt"] = (b"[console_scripts]\npackfetch = packfetch:main\n", 0o644)
     files[dist_info + "/licenses/LICENSE"] = (read_text("LICENSE").encode("utf-8"), 0o644)
     files[dist_info + "/licenses/THIRD_PARTY_NOTICES.md"] = (read_text("THIRD_PARTY_NOTICES.md").encode("utf-8"), 0o644)
 
@@ -124,7 +124,7 @@ def write_wheel(out_dir, info, tags, files):
     files[record_name] = (record.encode("utf-8"), 0o644)
     names.append(record_name)
 
-    file_name = "boxfetch-{}-py3-none-{}.whl".format(info["version"], ".".join(tags))
+    file_name = "packfetch-{}-py3-none-{}.whl".format(info["version"], ".".join(tags))
     path = os.path.join(out_dir, file_name)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as wheel:
         for name in names:
@@ -139,24 +139,24 @@ def write_wheel(out_dir, info, tags, files):
 
 def python_sources(manifest):
     files = {}
-    source_dir = os.path.join(ROOT, "python", "boxfetch")
+    source_dir = os.path.join(ROOT, "python", "packfetch")
     for name in sorted(os.listdir(source_dir)):
         if name.endswith(".py"):
             with open(os.path.join(source_dir, name), "rb") as handle:
-                files["boxfetch/" + name] = (handle.read(), 0o644)
-    files["boxfetch/fastfetch.json"] = ((json.dumps(manifest, indent=2) + "\n").encode("utf-8"), 0o644)
+                files["packfetch/" + name] = (handle.read(), 0o644)
+    files["packfetch/fastfetch.json"] = ((json.dumps(manifest, indent=2) + "\n").encode("utf-8"), 0o644)
     return files
 
 
 def bundled_files(manifest, target, archive):
     asset = manifest["assets"][target]
-    staging = tempfile.mkdtemp(prefix="boxfetch-wheel-")
+    staging = tempfile.mkdtemp(prefix="packfetch-wheel-")
     try:
         _core.extract_archive(archive, asset["file"], staging)
         executable_name = "fastfetch.exe" if target.startswith("windows-") else "fastfetch"
         executable = _core.find_executable(staging, executable_name)
         if not executable:
-            raise _core.BoxfetchError("{} does not contain {}".format(asset["file"], executable_name))
+            raise _core.PackfetchError("{} does not contain {}".format(asset["file"], executable_name))
         _core.write_marker(staging, manifest["version"], target, executable)
         files = {}
         for directory, directories, names in os.walk(staging):
@@ -168,7 +168,7 @@ def bundled_files(manifest, target, archive):
                 relative = os.path.relpath(full, staging).replace(os.sep, "/")
                 mode = 0o755 if full == executable or os.stat(full).st_mode & 0o111 else 0o644
                 with open(full, "rb") as handle:
-                    files["boxfetch/_fastfetch/" + relative] = (handle.read(), mode)
+                    files["packfetch/_fastfetch/" + relative] = (handle.read(), mode)
         return files
     finally:
         shutil.rmtree(staging, ignore_errors=True)
@@ -184,7 +184,7 @@ def fetch_verified(manifest, target, cache_dir, fetch_archive):
             return data
     data = fetch_archive("{}/{}".format(manifest["downloadBase"].rstrip("/"), asset["file"]))
     if _core.sha256(data) != asset["sha256"]:
-        raise _core.BoxfetchError("Checksum mismatch for " + asset["file"])
+        raise _core.PackfetchError("Checksum mismatch for " + asset["file"])
     if cached:
         os.makedirs(cache_dir, exist_ok=True)
         with open(cached, "wb") as handle:
@@ -212,7 +212,7 @@ def build(out_dir, targets=None, manifest=None, fetch_archive=_core.download, ca
 
 
 def parse_arguments(argv):
-    parser = argparse.ArgumentParser(description="Build the boxfetch wheels.")
+    parser = argparse.ArgumentParser(description="Build the packfetch wheels.")
     parser.add_argument("--out", default=os.path.join(ROOT, "dist"), help="output directory")
     parser.add_argument("--cache", default=os.path.join(ROOT, "build", "archives"), help="archive cache directory")
     parser.add_argument("targets", nargs="*", help="targets to build, for example linux-amd64 or any (default: all)")

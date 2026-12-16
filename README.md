@@ -1,52 +1,52 @@
-# boxfetch
+# packfetch
 
-[![npm](https://img.shields.io/npm/v/boxfetch)](https://www.npmjs.com/package/boxfetch)
-[![PyPI](https://img.shields.io/pypi/v/boxfetch)](https://pypi.org/project/boxfetch/)
-[![CI](https://github.com/wojd0/boxfetch/actions/workflows/ci.yml/badge.svg)](https://github.com/wojd0/boxfetch/actions/workflows/ci.yml)
-[![license](https://img.shields.io/github/license/wojd0/boxfetch)](LICENSE)
+[![npm](https://img.shields.io/npm/v/packfetch)](https://www.npmjs.com/package/packfetch)
+[![PyPI](https://img.shields.io/pypi/v/packfetch)](https://pypi.org/project/packfetch/)
+[![CI](https://github.com/wojd0/packfetch/actions/workflows/ci.yml/badge.svg)](https://github.com/wojd0/packfetch/actions/workflows/ci.yml)
+[![license](https://img.shields.io/github/license/wojd0/packfetch)](LICENSE)
 
 Show the system information summary of your machine with one command:
 
 ```sh
-npx boxfetch
-uvx boxfetch
-pipx run boxfetch
+npx packfetch
+uvx packfetch
+pipx run packfetch
 ```
 
-boxfetch is a small npm package and Python package for [fastfetch](https://github.com/fastfetch-cli/fastfetch). You do not need to install fastfetch first. You only need Node.js 20 or later, or Python 3.9 or later.
+packfetch is a small npm package and Python package for [fastfetch](https://github.com/fastfetch-cli/fastfetch). You do not need to install fastfetch first. You only need Node.js 20 or later, or Python 3.9 or later.
 
 ## How it works
 
-Each boxfetch version pins one fastfetch version in [`fastfetch.json`](fastfetch.json). This file also contains the SHA-256 checksum of each fastfetch build. boxfetch uses only the official builds from the fastfetch GitHub release.
+Each packfetch version pins one fastfetch version in [`fastfetch.json`](fastfetch.json). This file also contains the SHA-256 checksum of each fastfetch build. packfetch uses only the official builds from the fastfetch GitHub release.
 
-The Python package is a set of wheels. Each wheel contains the fastfetch build for one platform. pip, pipx, and uv select the correct wheel for your system, so boxfetch does not download at runtime.
+The Python package is a set of wheels. Each wheel contains the fastfetch build for one platform. pip, pipx, and uv select the correct wheel for your system, so packfetch does not download at runtime.
 
 The npm package does not contain fastfetch. At the first start, it does these steps:
 
 1. It finds the fastfetch build for your operating system and CPU.
 2. It downloads that build from the fastfetch GitHub release. The download is approximately 1.5 MB.
-3. It compares the SHA-256 checksum of the download with the checksum in `fastfetch.json`. If the checksums are different, boxfetch stops.
+3. It compares the SHA-256 checksum of the download with the checksum in `fastfetch.json`. If the checksums are different, packfetch stops.
 4. It extracts the build into a cache directory. The next starts do not download it again.
 
-Then boxfetch starts fastfetch with your arguments, and gives back the exit code of fastfetch. Both packages have no dependencies and no install scripts.
+Then packfetch starts fastfetch with your arguments, and gives back the exit code of fastfetch. Both packages have no dependencies and no install scripts.
 
 ## Usage
 
-boxfetch sends all arguments to fastfetch:
+packfetch sends all arguments to fastfetch:
 
 ```sh
-npx boxfetch --logo none
-uvx boxfetch -c examples/2
-pipx run boxfetch --list-presets
-npx boxfetch --help
+npx packfetch --logo none
+uvx packfetch -c examples/2
+pipx run packfetch --list-presets
+npx packfetch --help
 ```
 
-To use boxfetch more frequently, install it:
+To use packfetch more frequently, install it:
 
 ```sh
-npm install --global boxfetch
-uv tool install boxfetch
-pipx install boxfetch
+npm install --global packfetch
+uv tool install packfetch
+pipx install packfetch
 ```
 
 For all fastfetch options, refer to the [fastfetch wiki](https://github.com/fastfetch-cli/fastfetch/wiki).
@@ -63,11 +63,11 @@ For all fastfetch options, refer to the [fastfetch wiki](https://github.com/fast
 | FreeBSD, OpenBSD, NetBSD | x64 |
 | Solaris, OmniOS | x64 |
 
-On Linux x64 and arm64 with glibc older than 2.34, boxfetch uses the `polyfilled` fastfetch build. This build also operates on old distributions.
+On Linux x64 and arm64 with glibc older than 2.34, packfetch uses the `polyfilled` fastfetch build. This build also operates on old distributions.
 
-The official fastfetch builds for macOS operate only on the macOS version of the fastfetch build machine or later. For fastfetch 2.70 and later, this version is macOS 26. On an earlier macOS version, install fastfetch with Homebrew: `brew install fastfetch`. boxfetch then uses that fastfetch.
+The official fastfetch builds for macOS operate only on the macOS version of the fastfetch build machine or later. For fastfetch 2.70 and later, this version is macOS 26. On an earlier macOS version, install fastfetch with Homebrew: `brew install fastfetch`. packfetch then uses that fastfetch.
 
-If your platform is not in the table, install fastfetch with your package manager. boxfetch then uses the `fastfetch` executable from your `PATH`. You can also set `BOXFETCH_BINARY` to the fastfetch executable.
+If your platform is not in the table, install fastfetch with your package manager. packfetch then uses the `fastfetch` executable from your `PATH`. You can also set `PACKFETCH_BINARY` to the fastfetch executable.
 
 On a platform without a Python wheel, pip installs the platform-independent wheel. This wheel downloads fastfetch at the first start, the same as the npm package.
 
@@ -75,16 +75,16 @@ On a platform without a Python wheel, pip installs the platform-independent whee
 
 | Environment variable | Effect |
 | --- | --- |
-| `BOXFETCH_BINARY` | Sets the path of a fastfetch executable. boxfetch does not use its own fastfetch build. |
-| `BOXFETCH_CACHE_DIR` | Sets the cache directory for downloads. |
-| `BOXFETCH_DOWNLOAD_BASE` | Sets a mirror URL for downloads. The mirror must contain the same files as the fastfetch GitHub release. boxfetch still checks the checksums. |
-| `BOXFETCH_TARGET` | Sets the fastfetch build, for example `linux-amd64-polyfilled`. The keys of the `assets` object in [`fastfetch.json`](fastfetch.json) are the possible values. |
+| `PACKFETCH_BINARY` | Sets the path of a fastfetch executable. packfetch does not use its own fastfetch build. |
+| `PACKFETCH_CACHE_DIR` | Sets the cache directory for downloads. |
+| `PACKFETCH_DOWNLOAD_BASE` | Sets a mirror URL for downloads. The mirror must contain the same files as the fastfetch GitHub release. packfetch still checks the checksums. |
+| `PACKFETCH_TARGET` | Sets the fastfetch build, for example `linux-amd64-polyfilled`. The keys of the `assets` object in [`fastfetch.json`](fastfetch.json) are the possible values. |
 
 The default cache directory is:
 
-- Linux and other Unix systems: `$XDG_CACHE_HOME/boxfetch`, or `~/.cache/boxfetch`
-- macOS: `~/Library/Caches/boxfetch`
-- Windows: `%LOCALAPPDATA%\boxfetch\Cache`
+- Linux and other Unix systems: `$XDG_CACHE_HOME/packfetch`, or `~/.cache/packfetch`
+- macOS: `~/Library/Caches/packfetch`
+- Windows: `%LOCALAPPDATA%\packfetch\Cache`
 
 To remove the downloaded builds, delete the cache directory.
 
@@ -93,17 +93,17 @@ To remove the downloaded builds, delete the cache directory.
 The repository contains these parts:
 
 - `bin/` and `lib/`: the npm package.
-- `python/boxfetch/`: the Python package.
+- `python/packfetch/`: the Python package.
 - `scripts/update-fastfetch.js`: the script that pins a fastfetch release in `fastfetch.json`.
 - `scripts/build_wheels.py`: the script that builds the Python wheels into `dist/`.
 
-To test and run boxfetch from the repository, use these commands:
+To test and run packfetch from the repository, use these commands:
 
 ```sh
 npm test
 npm run test:python
-node bin/boxfetch.js
-PYTHONPATH=python python3 -m boxfetch
+node bin/packfetch.js
+PYTHONPATH=python python3 -m packfetch
 npm run build:wheels
 ```
 
@@ -115,13 +115,13 @@ To pin the latest fastfetch release, do these steps:
 
 ## Release
 
-The [release workflow](.github/workflows/release.yml) publishes boxfetch to npm and to PyPI when you publish a GitHub release. The workflow uses trusted publishing, so you do not need a token in GitHub.
+The [release workflow](.github/workflows/release.yml) publishes packfetch to npm and to PyPI when you publish a GitHub release. The workflow uses trusted publishing, so you do not need a token in GitHub.
 
 Do these steps one time:
 
-1. On PyPI, open **Your account**, then **Publishing**. Add a pending trusted publisher with the project name `boxfetch`, the owner `wojd0`, the repository `boxfetch`, the workflow `release.yml`, and the environment `pypi`.
+1. On PyPI, open **Your account**, then **Publishing**. Add a pending trusted publisher with the project name `packfetch`, the owner `wojd0`, the repository `packfetch`, the workflow `release.yml`, and the environment `pypi`.
 2. Publish the first npm version from your computer: run `npm login`, then `npm publish`.
-3. On npmjs.com, open the package settings of `boxfetch`. Add a trusted publisher with the repository `wojd0/boxfetch` and the workflow `release.yml`.
+3. On npmjs.com, open the package settings of `packfetch`. Add a trusted publisher with the repository `wojd0/packfetch` and the workflow `release.yml`.
 
 Then, for each release, do these steps:
 
@@ -130,6 +130,6 @@ Then, for each release, do these steps:
 
 ## License
 
-boxfetch has the [MIT license](LICENSE). fastfetch also has the MIT license. Refer to [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+packfetch has the [MIT license](LICENSE). fastfetch also has the MIT license. Refer to [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-boxfetch is not an official fastfetch project.
+packfetch is not an official fastfetch project.

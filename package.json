@@ -1,5 +1,5 @@
 {
-  "name": "boxfetch",
+  "name": "packfetch",
   "version": "1.0.0",
   "description": "Run fastfetch with npx: show the system information summary of your machine with one command.",
   "keywords": [
@@ -13,19 +13,19 @@
     "uvx",
     "pipx"
   ],
-  "homepage": "https://github.com/wojd0/boxfetch#readme",
+  "homepage": "https://github.com/wojd0/packfetch#readme",
   "bugs": {
-    "url": "https://github.com/wojd0/boxfetch/issues"
+    "url": "https://github.com/wojd0/packfetch/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/wojd0/boxfetch.git"
+    "url": "git+https://github.com/wojd0/packfetch.git"
   },
   "license": "MIT",
   "author": "Wojciech Duda",
   "type": "module",
   "bin": {
-    "boxfetch": "bin/boxfetch.js"
+    "packfetch": "bin/packfetch.js"
   },
   "files": [
     "bin",

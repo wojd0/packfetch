@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 import zipfile
 
-MARKER = ".boxfetch-install.json"
+MARKER = ".packfetch-install.json"
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 BUNDLED_DIR = os.path.join(PACKAGE_DIR, "_fastfetch")
 MIN_GLIBC_FOR_DEFAULT_BUILD = (2, 34)
@@ -34,7 +34,7 @@ _ARCHES = {
 }
 
 
-class BoxfetchError(Exception):
+class PackfetchError(Exception):
     pass
 
 
@@ -47,7 +47,7 @@ def load_manifest():
         if os.path.isfile(candidate):
             with open(candidate, encoding="utf-8") as handle:
                 return json.load(handle)
-    raise BoxfetchError("fastfetch.json is missing from the boxfetch package")
+    raise PackfetchError("fastfetch.json is missing from the packfetch package")
 
 
 def _platform_name():
@@ -160,13 +160,13 @@ def cache_root(env=None, platform_name=None, home=None):
     env = os.environ if env is None else env
     platform_name = platform_name or _platform_name()
     home = home or os.path.expanduser("~")
-    if env.get("BOXFETCH_CACHE_DIR"):
-        return os.path.abspath(env["BOXFETCH_CACHE_DIR"])
+    if env.get("PACKFETCH_CACHE_DIR"):
+        return os.path.abspath(env["PACKFETCH_CACHE_DIR"])
     if platform_name == "win32":
-        return os.path.join(env.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local"), "boxfetch", "Cache")
+        return os.path.join(env.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local"), "packfetch", "Cache")
     if platform_name == "darwin":
-        return os.path.join(home, "Library", "Caches", "boxfetch")
-    return os.path.join(env.get("XDG_CACHE_HOME") or os.path.join(home, ".cache"), "boxfetch")
+        return os.path.join(home, "Library", "Caches", "packfetch")
+    return os.path.join(env.get("XDG_CACHE_HOME") or os.path.join(home, ".cache"), "packfetch")
 
 
 def sha256(data):
@@ -174,12 +174,12 @@ def sha256(data):
 
 
 def download(url):
-    request = urllib.request.Request(url, headers={"User-Agent": "boxfetch"})
+    request = urllib.request.Request(url, headers={"User-Agent": "packfetch"})
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
             return response.read()
     except (urllib.error.URLError, OSError) as error:
-        raise BoxfetchError("Cannot download {}: {}".format(url, getattr(error, "reason", error)))
+        raise PackfetchError("Cannot download {}: {}".format(url, getattr(error, "reason", error)))
 
 
 def _safe_join(root, name):
@@ -187,11 +187,11 @@ def _safe_join(root, name):
     while normalized.startswith("./"):
         normalized = normalized[2:]
     if not normalized or normalized.startswith("/") or (len(normalized) > 1 and normalized[1] == ":"):
-        raise BoxfetchError("Unsafe archive entry: " + name)
+        raise PackfetchError("Unsafe archive entry: " + name)
     root = os.path.abspath(root)
     target = os.path.abspath(os.path.join(root, normalized))
     if os.path.commonpath([root, target]) != root:
-        raise BoxfetchError("Unsafe archive entry: " + name)
+        raise PackfetchError("Unsafe archive entry: " + name)
     return target
 
 
@@ -222,7 +222,7 @@ def extract_archive(data, file_name, root):
                 mode = (info.external_attr >> 16) & 0o777 if info.create_system == 3 else 0
                 _write_file(root, info.filename, archive.read(info), mode or 0o644)
         return
-    raise BoxfetchError("Unsupported archive format: " + file_name)
+    raise PackfetchError("Unsupported archive format: " + file_name)
 
 
 def find_executable(root, name):
@@ -261,10 +261,10 @@ def _log(message):
 
 def ensure_fastfetch(env=None, system=None, manifest=None, fetch_archive=download, log=_log, bundled_dir=BUNDLED_DIR):
     env = os.environ if env is None else env
-    if env.get("BOXFETCH_BINARY"):
-        return os.path.abspath(env["BOXFETCH_BINARY"])
+    if env.get("PACKFETCH_BINARY"):
+        return os.path.abspath(env["PACKFETCH_BINARY"])
 
-    forced_target = env.get("BOXFETCH_TARGET")
+    forced_target = env.get("PACKFETCH_TARGET")
     bundled = read_installed(bundled_dir, forced_target)
     if bundled:
         return bundled
@@ -285,8 +285,8 @@ def ensure_fastfetch(env=None, system=None, manifest=None, fetch_archive=downloa
         if system_fastfetch:
             return system_fastfetch
         hint = " (brew install fastfetch)" if system["platform"] == "darwin" else ""
-        raise BoxfetchError(
-            "{} Install fastfetch with your package manager{}, or set BOXFETCH_BINARY to a fastfetch executable.".format(problem, hint)
+        raise PackfetchError(
+            "{} Install fastfetch with your package manager{}, or set PACKFETCH_BINARY to a fastfetch executable.".format(problem, hint)
         )
 
     version_dir = os.path.join(cache_root(env, system["platform"]), manifest["version"])
@@ -295,13 +295,13 @@ def ensure_fastfetch(env=None, system=None, manifest=None, fetch_archive=downloa
     if installed:
         return installed
 
-    base = (env.get("BOXFETCH_DOWNLOAD_BASE") or manifest["downloadBase"]).rstrip("/")
+    base = (env.get("PACKFETCH_DOWNLOAD_BASE") or manifest["downloadBase"]).rstrip("/")
     url = "{}/{}".format(base, asset["file"])
-    log("boxfetch: downloading fastfetch {} for {} ({})...".format(manifest["version"], target, _format_size(asset["size"])))
+    log("packfetch: downloading fastfetch {} for {} ({})...".format(manifest["version"], target, _format_size(asset["size"])))
     archive = fetch_archive(url)
     actual = sha256(archive)
     if actual != asset["sha256"]:
-        raise BoxfetchError("Checksum mismatch for {}: expected {}, got {}".format(asset["file"], asset["sha256"], actual))
+        raise PackfetchError("Checksum mismatch for {}: expected {}, got {}".format(asset["file"], asset["sha256"], actual))
 
     os.makedirs(version_dir, exist_ok=True)
     staging = os.path.join(version_dir, ".{}-{}-{}".format(target, os.getpid(), secrets.token_hex(4)))
@@ -311,7 +311,7 @@ def ensure_fastfetch(env=None, system=None, manifest=None, fetch_archive=downloa
         executable_name = "fastfetch.exe" if target.startswith("windows-") else "fastfetch"
         executable = find_executable(staging, executable_name)
         if not executable:
-            raise BoxfetchError("{} does not contain {}".format(asset["file"], executable_name))
+            raise PackfetchError("{} does not contain {}".format(asset["file"], executable_name))
         relative = os.path.relpath(executable, staging)
         write_marker(staging, manifest["version"], target, executable)
         if os.path.exists(install_dir):
@@ -342,8 +342,8 @@ def main(argv=None):
     arguments = list(sys.argv[1:] if argv is None else argv)
     try:
         executable = ensure_fastfetch()
-    except BoxfetchError as error:
-        _log("boxfetch: {}".format(error))
+    except PackfetchError as error:
+        _log("packfetch: {}".format(error))
         return 1
     _make_executable(executable)
     sys.stdout.flush()
@@ -356,10 +356,10 @@ def main(argv=None):
         except KeyboardInterrupt:
             return 130
         except OSError as error:
-            _log("boxfetch: cannot start {}: {}".format(executable, error))
+            _log("packfetch: cannot start {}: {}".format(executable, error))
             return 1
     try:
         os.execv(executable, [executable] + arguments)
     except OSError as error:
-        _log("boxfetch: cannot start {}: {}".format(executable, error))
+        _log("packfetch: cannot start {}: {}".format(executable, error))
         return 1

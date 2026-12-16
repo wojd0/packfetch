@@ -34,7 +34,7 @@ const targets = [
 
 async function getRelease(tag) {
   const path = tag ? `tags/${encodeURIComponent(tag)}` : "latest";
-  const headers = { accept: "application/vnd.github+json", "user-agent": "boxfetch-update-script" };
+  const headers = { accept: "application/vnd.github+json", "user-agent": "packfetch-update-script" };
   if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   const response = await fetch(`https://api.github.com/repos/${repo}/releases/${path}`, { headers });
   if (!response.ok) throw new Error(`GitHub API request failed: ${response.status} ${response.statusText}`);
@@ -111,7 +111,7 @@ async function readMinimumMacos(url, file, sha256) {
   const archive = Buffer.from(await response.arrayBuffer());
   const { createHash } = await import("node:crypto");
   if (createHash("sha256").update(archive).digest("hex") !== sha256) throw new Error(`Checksum mismatch for ${file}`);
-  const directory = await mkdtemp(path.join(os.tmpdir(), "boxfetch-update-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "packfetch-update-"));
   try {
     extractArchive(archive, file, directory);
     const executable = await findFile(directory, "fastfetch");

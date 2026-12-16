@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from boxfetch import _core
+from packfetch import _core
 
 from .helpers import TempDirMixin, make_tar_gz, make_zip
 
@@ -79,11 +79,11 @@ class ExtractArchiveTest(TempDirMixin, unittest.TestCase):
             (make_zip([("/abs/evil", b"x")]), "a.zip"),
             (make_zip([("a/../../evil", b"x")]), "a.zip"),
         ]:
-            with self.subTest(name=name), self.assertRaisesRegex(_core.BoxfetchError, "Unsafe"):
+            with self.subTest(name=name), self.assertRaisesRegex(_core.PackfetchError, "Unsafe"):
                 _core.extract_archive(archive, name, root)
 
     def test_rejects_unknown_format(self):
-        with self.assertRaisesRegex(_core.BoxfetchError, "Unsupported archive format"):
+        with self.assertRaisesRegex(_core.PackfetchError, "Unsupported archive format"):
             _core.extract_archive(b"", "a.7z", self.make_temp_dir())
 
 
@@ -105,7 +105,7 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
             return archive
 
         return {
-            "env": {"BOXFETCH_CACHE_DIR": self.cache},
+            "env": {"PACKFETCH_CACHE_DIR": self.cache},
             "manifest": manifest,
             "fetch_archive": fetch_archive,
             "log": lambda message: None,
@@ -128,7 +128,7 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
     def test_checksum_mismatch(self):
         context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
         context["manifest"]["assets"]["linux-amd64"]["sha256"] = "0" * 64
-        with self.assertRaisesRegex(_core.BoxfetchError, "Checksum mismatch"):
+        with self.assertRaisesRegex(_core.PackfetchError, "Checksum mismatch"):
             _core.ensure_fastfetch(system=LINUX, **context)
 
     def test_prefers_bundled_build(self):
@@ -142,12 +142,12 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
         executable = self.touch(os.path.join(self.bundled, "bin", "fastfetch"))
         _core.write_marker(self.bundled, "9.9.9", "linux-amd64", executable)
         context = self.context(make_tar_gz([("y/usr/bin/fastfetch", b"bin", 0o755)]), target="linux-amd64-polyfilled")
-        context["env"]["BOXFETCH_TARGET"] = "linux-amd64-polyfilled"
+        context["env"]["PACKFETCH_TARGET"] = "linux-amd64-polyfilled"
         self.assertIn("linux-amd64-polyfilled", _core.ensure_fastfetch(system=LINUX, **context))
 
     def test_binary_override(self):
         context = self.context(b"")
-        context["env"]["BOXFETCH_BINARY"] = "/opt/fastfetch"
+        context["env"]["PACKFETCH_BINARY"] = "/opt/fastfetch"
         self.assertEqual(_core.ensure_fastfetch(system=LINUX, **context), os.path.abspath("/opt/fastfetch"))
 
     def test_old_macos_uses_path_or_fails(self):
@@ -155,7 +155,7 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
         context["manifest"]["assets"]["macos-universal"]["minOs"] = "26.0"
         old_mac = {"platform": "darwin", "arch": "arm64", "macos_version": "15.5"}
         context["env"]["PATH"] = os.path.join(self.cache, "empty")
-        with self.assertRaisesRegex(_core.BoxfetchError, "needs macOS 26.0 or later.*brew install fastfetch"):
+        with self.assertRaisesRegex(_core.PackfetchError, "needs macOS 26.0 or later.*brew install fastfetch"):
             _core.ensure_fastfetch(system=old_mac, **context)
         fastfetch = self.touch(os.path.join(self.cache, "path", "fastfetch"))
         os.chmod(fastfetch, 0o755)
@@ -167,14 +167,14 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
     def test_unsupported_platform(self):
         context = self.context(b"")
         context["env"]["PATH"] = os.path.join(self.cache, "empty")
-        with self.assertRaisesRegex(_core.BoxfetchError, "No prebuilt fastfetch"):
+        with self.assertRaisesRegex(_core.PackfetchError, "No prebuilt fastfetch"):
             _core.ensure_fastfetch(system={"platform": "aix", "arch": "ppc64"}, **context)
 
     def test_cache_root(self):
-        self.assertEqual(_core.cache_root({"BOXFETCH_CACHE_DIR": "/c"}, "linux", "/h"), os.path.abspath("/c"))
-        self.assertEqual(_core.cache_root({}, "linux", "/h"), os.path.join("/h", ".cache", "boxfetch"))
-        self.assertEqual(_core.cache_root({}, "darwin", "/h"), os.path.join("/h", "Library", "Caches", "boxfetch"))
-        self.assertEqual(_core.cache_root({"LOCALAPPDATA": "L"}, "win32", "/h"), os.path.join("L", "boxfetch", "Cache"))
+        self.assertEqual(_core.cache_root({"PACKFETCH_CACHE_DIR": "/c"}, "linux", "/h"), os.path.abspath("/c"))
+        self.assertEqual(_core.cache_root({}, "linux", "/h"), os.path.join("/h", ".cache", "packfetch"))
+        self.assertEqual(_core.cache_root({}, "darwin", "/h"), os.path.join("/h", "Library", "Caches", "packfetch"))
+        self.assertEqual(_core.cache_root({"LOCALAPPDATA": "L"}, "win32", "/h"), os.path.join("L", "packfetch", "Cache"))
 
 
 if __name__ == "__main__":

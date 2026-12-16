@@ -7,7 +7,7 @@ import { extractArchive } from "../lib/archive.js";
 import { makeTarGz, makeZip } from "./helpers.js";
 
 function tempDir(t) {
-  const directory = mkdtempSync(path.join(os.tmpdir(), "boxfetch-archive-"));
+  const directory = mkdtempSync(path.join(os.tmpdir(), "packfetch-archive-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   return directory;
 }

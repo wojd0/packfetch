@@ -27,7 +27,7 @@ def make_zip(entries):
 
 class TempDirMixin:
     def make_temp_dir(self):
-        directory = tempfile.mkdtemp(prefix="boxfetch-test-")
+        directory = tempfile.mkdtemp(prefix="packfetch-test-")
         self.addCleanup(shutil.rmtree, directory, True)
         return directory
 

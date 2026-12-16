@@ -7,7 +7,7 @@ let executable;
 try {
   executable = await ensureFastfetch();
 } catch (error) {
-  process.stderr.write(`boxfetch: ${error.message}\n`);
+  process.stderr.write(`packfetch: ${error.message}\n`);
   process.exit(1);
 }
 
@@ -19,7 +19,7 @@ const forward = (signal) => {
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => forward(signal));
 
 child.on("error", (error) => {
-  process.stderr.write(`boxfetch: cannot start ${executable}: ${error.message}\n`);
+  process.stderr.write(`packfetch: cannot start ${executable}: ${error.message}\n`);
   process.exit(1);
 });
 

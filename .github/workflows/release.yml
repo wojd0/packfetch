@@ -49,8 +49,8 @@ jobs:
         env:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
-          if npm view "boxfetch@${VERSION}" version >/dev/null 2>&1; then
-            echo "boxfetch@${VERSION} is already on npm"
+          if npm view "packfetch@${VERSION}" version >/dev/null 2>&1; then
+            echo "packfetch@${VERSION} is already on npm"
           else
             npm publish --access public
           fi
@@ -75,7 +75,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/project/boxfetch/
+      url: https://pypi.org/project/packfetch/
     permissions:
       id-token: write
     steps:

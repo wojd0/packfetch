@@ -12,7 +12,7 @@ const samePath = (actual, expected) =>
 const linux = { platform: "linux", arch: "x64", libc: "glibc", libcVersion: "2.39" };
 
 function setup(t, archive, file = "fastfetch-linux-amd64.tar.gz", target = "linux-amd64") {
-  const cache = mkdtempSync(path.join(os.tmpdir(), "boxfetch-cache-"));
+  const cache = mkdtempSync(path.join(os.tmpdir(), "packfetch-cache-"));
   t.after(() => rmSync(cache, { recursive: true, force: true }));
   const requests = [];
   const manifest = {
@@ -24,7 +24,7 @@ function setup(t, archive, file = "fastfetch-linux-amd64.tar.gz", target = "linu
     requests.push(url);
     return archive;
   };
-  return { cache, requests, manifest, fetchArchive, env: { BOXFETCH_CACHE_DIR: cache }, log: () => {} };
+  return { cache, requests, manifest, fetchArchive, env: { PACKFETCH_CACHE_DIR: cache }, log: () => {} };
 }
 
 test("downloads, verifies, extracts, and caches fastfetch", async (t) => {
@@ -61,17 +61,17 @@ test("rejects an archive without the fastfetch executable", async (t) => {
   await assert.rejects(ensureFastfetch({ ...context, system: linux }), /does not contain fastfetch/);
 });
 
-test("uses BOXFETCH_DOWNLOAD_BASE as the download mirror", async (t) => {
+test("uses PACKFETCH_DOWNLOAD_BASE as the download mirror", async (t) => {
   const archive = makeTarGz([{ name: "x/usr/bin/fastfetch", data: "bin" }]);
   const context = setup(t, archive);
-  context.env.BOXFETCH_DOWNLOAD_BASE = "https://mirror.test/ff/";
+  context.env.PACKFETCH_DOWNLOAD_BASE = "https://mirror.test/ff/";
   await ensureFastfetch({ ...context, system: linux });
   assert.deepEqual(context.requests, ["https://mirror.test/ff/fastfetch-linux-amd64.tar.gz"]);
 });
 
-test("uses BOXFETCH_BINARY without a download", async (t) => {
+test("uses PACKFETCH_BINARY without a download", async (t) => {
   const context = setup(t, Buffer.alloc(0));
-  context.env.BOXFETCH_BINARY = "/opt/fastfetch";
+  context.env.PACKFETCH_BINARY = "/opt/fastfetch";
   assert.equal(await ensureFastfetch({ ...context, system: linux }), path.resolve("/opt/fastfetch"));
   assert.equal(context.requests.length, 0);
 });
@@ -101,9 +101,9 @@ test("refuses a macOS build that needs a newer macOS", async (t) => {
 });
 
 test("selects a cache directory for each platform", () => {
-  assert.equal(cacheRoot({ BOXFETCH_CACHE_DIR: "/c" }, "linux", "/h"), path.resolve("/c"));
-  assert.equal(cacheRoot({}, "linux", "/h"), path.join("/h", ".cache", "boxfetch"));
-  assert.equal(cacheRoot({ XDG_CACHE_HOME: "/x" }, "linux", "/h"), path.join("/x", "boxfetch"));
-  assert.equal(cacheRoot({}, "darwin", "/h"), path.join("/h", "Library", "Caches", "boxfetch"));
-  assert.equal(cacheRoot({ LOCALAPPDATA: "C:\\L" }, "win32", "/h"), path.join("C:\\L", "boxfetch", "Cache"));
+  assert.equal(cacheRoot({ PACKFETCH_CACHE_DIR: "/c" }, "linux", "/h"), path.resolve("/c"));
+  assert.equal(cacheRoot({}, "linux", "/h"), path.join("/h", ".cache", "packfetch"));
+  assert.equal(cacheRoot({ XDG_CACHE_HOME: "/x" }, "linux", "/h"), path.join("/x", "packfetch"));
+  assert.equal(cacheRoot({}, "darwin", "/h"), path.join("/h", "Library", "Caches", "packfetch"));
+  assert.equal(cacheRoot({ LOCALAPPDATA: "C:\\L" }, "win32", "/h"), path.join("C:\\L", "packfetch", "Cache"));
 });
