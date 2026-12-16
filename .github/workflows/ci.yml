@@ -33,7 +33,7 @@ jobs:
 
   node-alpine:
     runs-on: ubuntu-latest
-    container: node:22-alpine
+    container: public.ecr.aws/docker/library/node:22-alpine
     steps:
       - uses: actions/checkout@v7
       - run: npm test
@@ -110,7 +110,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ["python:3.9-slim-bullseye", "python:3.14-alpine"]
+        image:
+          - public.ecr.aws/docker/library/python:3.9-slim-bullseye
+          - public.ecr.aws/docker/library/python:3.14-alpine
     runs-on: ubuntu-latest
     container: ${{ matrix.image }}
     steps:
