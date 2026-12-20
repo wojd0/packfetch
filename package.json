@@ -1,6 +1,6 @@
 {
   "name": "packfetch",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "Run fastfetch with npx: show the system information summary of your machine with one command.",
   "keywords": [
     "fastfetch",
