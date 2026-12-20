@@ -156,6 +156,7 @@ test("uses fastfetch from PATH on a platform without a prebuilt build", async (t
   writeFileSync(path.join(context.cache, pathExecutable), "");
   context.env.PATH = context.cache;
   samePath(await ensureFastfetch({ ...context, system: { platform: "aix", arch: "ppc64" } }), path.join(context.cache, pathExecutable));
+  samePath(await ensureFastfetch({ ...context, system: { platform: "win32", arch: "ia32" } }), path.join(context.cache, pathExecutable));
 });
 
 test("refuses a macOS build that needs a newer macOS and falls back to PATH", async (t) => {
