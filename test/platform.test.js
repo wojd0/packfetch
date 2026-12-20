@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadManifest } from "../lib/install.js";
-import { macosVersionFromDarwin, meetsMinimumOs, resolveTarget } from "../lib/platform.js";
+import { assetFileName, machoMinimumOs, macosVersionFromDarwin, meetsMinimumOs, resolveTarget } from "../lib/platform.js";
 
 const cases = [
   [{ platform: "darwin", arch: "arm64" }, "macos-universal"],
@@ -39,15 +38,11 @@ for (const [system, expected] of cases) {
   });
 }
 
-test("the manifest has an asset for each target that resolveTarget can return", () => {
-  const manifest = loadManifest();
-  for (const [system, expected] of cases) {
-    if (!expected) continue;
-    const asset = manifest.assets[resolveTarget(system)];
-    assert.ok(asset, `missing asset for ${expected}`);
-    assert.match(asset.sha256, /^[0-9a-f]{64}$/);
-    assert.match(asset.file, /^fastfetch-.+\.(tar\.gz|zip)$/);
-  }
+test("maps targets to release archive file names", () => {
+  assert.equal(assetFileName("linux-amd64"), "fastfetch-linux-amd64.tar.gz");
+  assert.equal(assetFileName("macos-universal"), "fastfetch-macos-universal.tar.gz");
+  assert.equal(assetFileName("windows-amd64"), "fastfetch-windows-amd64.zip");
+  assert.equal(assetFileName("windows-aarch64"), "fastfetch-windows-aarch64.zip");
 });
 
 test("maps Darwin kernel versions to macOS versions", () => {
@@ -57,11 +52,42 @@ test("maps Darwin kernel versions to macOS versions", () => {
   assert.equal(macosVersionFromDarwin("19.6.0"), "10.15");
 });
 
-test("checks the minimum macOS version of an asset", () => {
-  const asset = { minOs: "26.0" };
-  assert.equal(meetsMinimumOs(asset, { platform: "darwin", macosVersion: "26.0" }), true);
-  assert.equal(meetsMinimumOs(asset, { platform: "darwin", macosVersion: "27.1" }), true);
-  assert.equal(meetsMinimumOs(asset, { platform: "darwin", macosVersion: "15.7" }), false);
-  assert.equal(meetsMinimumOs({}, { platform: "darwin", macosVersion: "11.0" }), true);
-  assert.equal(meetsMinimumOs(asset, { platform: "linux" }), true);
+test("checks the minimum macOS version", () => {
+  assert.equal(meetsMinimumOs("26.0", { platform: "darwin", macosVersion: "26.0" }), true);
+  assert.equal(meetsMinimumOs("26.0", { platform: "darwin", macosVersion: "27.1" }), true);
+  assert.equal(meetsMinimumOs("26.0", { platform: "darwin", macosVersion: "15.7" }), false);
+  assert.equal(meetsMinimumOs(undefined, { platform: "darwin", macosVersion: "11.0" }), true);
+  assert.equal(meetsMinimumOs("26.0", { platform: "linux" }), true);
+});
+
+function thinMacho(encodedVersion, command = 0x32) {
+  const slice = Buffer.alloc(64);
+  slice.writeUInt32LE(0xfeedfacf, 0);
+  slice.writeUInt32LE(1, 16);
+  slice.writeUInt32LE(command, 32);
+  slice.writeUInt32LE(24, 36);
+  slice.writeUInt32LE(encodedVersion, command === 0x32 ? 44 : 40);
+  return slice;
+}
+
+function fatMacho(slices) {
+  const header = Buffer.alloc(8 + slices.length * 20);
+  header.writeUInt32BE(0xcafebabe, 0);
+  header.writeUInt32BE(slices.length, 4);
+  let offset = header.length;
+  slices.forEach((slice, index) => {
+    header.writeUInt32BE(offset, 8 + index * 20 + 8);
+    header.writeUInt32BE(slice.length, 8 + index * 20 + 12);
+    offset += slice.length;
+  });
+  return Buffer.concat([header, ...slices]);
+}
+
+test("reads the minimum macOS version of a thin Mach-O executable", () => {
+  assert.equal(machoMinimumOs(thinMacho((15 << 16) | (2 << 8))), "15.2");
+  assert.equal(machoMinimumOs(thinMacho((10 << 16) | (13 << 8), 0x24)), "10.13");
+});
+
+test("reads the highest minimum macOS version of a universal executable", () => {
+  assert.equal(machoMinimumOs(fatMacho([thinMacho(15 << 16), thinMacho(26 << 16)])), "26.0");
 });

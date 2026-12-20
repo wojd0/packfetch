@@ -1,6 +1,6 @@
 {
   "name": "packfetch",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Run fastfetch with npx: show the system information summary of your machine with one command.",
   "keywords": [
     "fastfetch",
@@ -29,15 +29,12 @@
   },
   "files": [
     "bin",
-    "lib",
-    "fastfetch.json",
-    "THIRD_PARTY_NOTICES.md"
+    "lib"
   ],
   "scripts": {
     "test": "node --test",
     "test:python": "python3 -m unittest discover -s python -t python",
-    "build:wheels": "python3 scripts/build_wheels.py",
-    "update-fastfetch": "node scripts/update-fastfetch.js"
+    "build:wheels": "python3 scripts/build_wheels.py"
   },
   "engines": {
     "node": ">=20"

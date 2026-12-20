@@ -3,18 +3,20 @@ import io
 import json
 import os
 import platform
+import re
 import secrets
 import shutil
 import stat
+import struct
 import sys
 import tarfile
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 
 MARKER = ".packfetch-install.json"
-PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
-BUNDLED_DIR = os.path.join(PACKAGE_DIR, "_fastfetch")
+RELEASES_BASE = "https://github.com/fastfetch-cli/fastfetch/releases"
 MIN_GLIBC_FOR_DEFAULT_BUILD = (2, 34)
 
 _ARCHES = {
@@ -38,16 +40,9 @@ class PackfetchError(Exception):
     pass
 
 
-def load_manifest():
-    candidates = [
-        os.path.join(PACKAGE_DIR, "fastfetch.json"),
-        os.path.join(PACKAGE_DIR, os.pardir, os.pardir, "fastfetch.json"),
-    ]
-    for candidate in candidates:
-        if os.path.isfile(candidate):
-            with open(candidate, encoding="utf-8") as handle:
-                return json.load(handle)
-    raise PackfetchError("fastfetch.json is missing from the packfetch package")
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 def _platform_name():
@@ -143,10 +138,58 @@ def resolve_target(system):
     return None
 
 
-def meets_minimum_os(asset, system):
-    if not asset.get("minOs") or system["platform"] != "darwin" or not system.get("macos_version"):
+def asset_file_name(target):
+    if target.startswith("windows-"):
+        return "fastfetch-{}.zip".format(target)
+    return "fastfetch-{}.tar.gz".format(target)
+
+
+def macho_minimum_os(data):
+    if not data or len(data) < 32:
+        return None
+    versions = []
+
+    def read_slice(chunk):
+        if len(chunk) < 32 or struct.unpack_from("<I", chunk, 0)[0] != 0xFEEDFACF:
+            return
+        command_count = struct.unpack_from("<I", chunk, 16)[0]
+        offset = 32
+        for _ in range(command_count):
+            if offset + 8 > len(chunk):
+                break
+            command, size = struct.unpack_from("<II", chunk, offset)
+            if size < 8 or offset + size > len(chunk):
+                break
+            encoded = None
+            if command == 0x32 and offset + 16 <= len(chunk):
+                encoded = struct.unpack_from("<I", chunk, offset + 12)[0]
+            elif command == 0x24 and offset + 12 <= len(chunk):
+                encoded = struct.unpack_from("<I", chunk, offset + 8)[0]
+            if encoded is not None:
+                versions.append("{}.{}".format(encoded >> 16, (encoded >> 8) & 0xFF))
+            offset += size
+
+    if struct.unpack_from(">I", data, 0)[0] == 0xCAFEBABE:
+        count = struct.unpack_from(">I", data, 4)[0]
+        for index in range(count):
+            entry = 8 + index * 20
+            if entry + 16 > len(data):
+                break
+            start, length = struct.unpack_from(">II", data, entry + 8)
+            if start + length <= len(data):
+                read_slice(data[start : start + length])
+    else:
+        read_slice(data)
+
+    if not versions:
+        return None
+    return max(versions, key=_version_tuple)
+
+
+def meets_minimum_os(min_os, system):
+    if not min_os or system["platform"] != "darwin" or not system.get("macos_version"):
         return True
-    return _at_least(system["macos_version"], asset["minOs"])
+    return _at_least(system["macos_version"], min_os)
 
 
 def describe_system(system):
@@ -169,8 +212,53 @@ def cache_root(env=None, platform_name=None, home=None):
     return os.path.join(env.get("XDG_CACHE_HOME") or os.path.join(home, ".cache"), "packfetch")
 
 
+def _is_truthy(value):
+    return str(value or "").strip().lower() in ("1", "true", "yes")
+
+
+def _current_marker_path(root, target):
+    return os.path.join(root, "current-{}.json".format(target))
+
+
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def parse_checksums(text):
+    checksums = {}
+    for line in str(text).splitlines():
+        match = re.match(r"^([0-9a-fA-F]{64})\s+\*?(.+)$", line.strip())
+        if match:
+            checksums[os.path.basename(match.group(2))] = match.group(1).lower()
+    return checksums
+
+
+def parse_tag_from_location(location):
+    if not location:
+        return None
+    match = re.search(r"/releases/tag/([^/?#]+)", str(location))
+    return urllib.parse.unquote(match.group(1)) if match else None
+
+
+def resolve_latest_version():
+    url = RELEASES_BASE + "/latest"
+    request = urllib.request.Request(url, headers={"User-Agent": "packfetch"}, method="HEAD")
+    opener = urllib.request.build_opener(_NoRedirect)
+    location = None
+    status = None
+    try:
+        with opener.open(request, timeout=30) as response:
+            location = response.headers.get("Location") or response.geturl()
+            status = getattr(response, "status", None)
+    except urllib.error.HTTPError as error:
+        location = error.headers.get("Location") if error.headers else None
+        status = error.code
+    except (urllib.error.URLError, OSError) as error:
+        raise PackfetchError("Cannot resolve latest fastfetch release from {}: {}".format(url, getattr(error, "reason", error)))
+    tag = parse_tag_from_location(location)
+    if not tag:
+        raise PackfetchError("Cannot resolve latest fastfetch release from {}: HTTP {}".format(url, status))
+    return tag
 
 
 def download(url):
@@ -178,6 +266,19 @@ def download(url):
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
             return response.read()
+    except (urllib.error.URLError, OSError) as error:
+        raise PackfetchError("Cannot download {}: {}".format(url, getattr(error, "reason", error)))
+
+
+def download_checksums(url):
+    request = urllib.request.Request(url, headers={"User-Agent": "packfetch"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return parse_checksums(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        raise PackfetchError("Cannot download {}: HTTP {}".format(url, error.code))
     except (urllib.error.URLError, OSError) as error:
         raise PackfetchError("Cannot download {}: {}".format(url, getattr(error, "reason", error)))
 
@@ -250,8 +351,31 @@ def read_installed(install_dir, target=None):
     return executable if os.path.isfile(executable) else None
 
 
-def _format_size(size):
-    return "{:.1f} MB".format(size / 1024 / 1024)
+def _read_current(root, target):
+    try:
+        with open(_current_marker_path(root, target), encoding="utf-8") as handle:
+            pointer = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    version = pointer.get("version")
+    if not isinstance(version, str) or not version:
+        return None
+    return read_installed(os.path.join(root, version, target))
+
+
+def _write_current(root, target, version):
+    os.makedirs(root, exist_ok=True)
+    temp = os.path.join(root, ".current-{}-{}-{}.json".format(target, os.getpid(), secrets.token_hex(4)))
+    try:
+        with open(temp, "w", encoding="utf-8") as handle:
+            json.dump({"version": version, "target": target}, handle)
+        os.replace(temp, _current_marker_path(root, target))
+    finally:
+        if os.path.exists(temp):
+            try:
+                os.remove(temp)
+            except OSError:
+                pass
 
 
 def _log(message):
@@ -259,61 +383,89 @@ def _log(message):
     sys.stderr.flush()
 
 
-def ensure_fastfetch(env=None, system=None, manifest=None, fetch_archive=download, log=_log, bundled_dir=BUNDLED_DIR):
+def ensure_fastfetch(
+    env=None,
+    system=None,
+    resolve_latest=resolve_latest_version,
+    fetch_archive=download,
+    fetch_checksums=download_checksums,
+    log=_log,
+):
     env = os.environ if env is None else env
     if env.get("PACKFETCH_BINARY"):
         return os.path.abspath(env["PACKFETCH_BINARY"])
 
-    forced_target = env.get("PACKFETCH_TARGET")
-    bundled = read_installed(bundled_dir, forced_target)
-    if bundled:
-        return bundled
-
     system = system or current_system()
-    manifest = manifest or load_manifest()
+    forced_target = env.get("PACKFETCH_TARGET")
     target = forced_target or resolve_target(system)
-    asset = manifest["assets"].get(target) if target else None
-    problem = None
-    if not asset:
-        problem = "No prebuilt fastfetch {} is available for {}.".format(manifest["version"], describe_system(system))
-    elif not forced_target and not meets_minimum_os(asset, system):
-        problem = "The prebuilt fastfetch {} needs macOS {} or later, but this system has macOS {}.".format(
-            manifest["version"], asset["minOs"], system["macos_version"]
-        )
-    if problem:
+    if not target:
         system_fastfetch = None if forced_target else shutil.which("fastfetch", path=env.get("PATH"))
         if system_fastfetch:
             return system_fastfetch
         hint = " (brew install fastfetch)" if system["platform"] == "darwin" else ""
         raise PackfetchError(
-            "{} Install fastfetch with your package manager{}, or set PACKFETCH_BINARY to a fastfetch executable.".format(problem, hint)
+            "No prebuilt fastfetch is available for {}. Install fastfetch with your package manager{}, or set PACKFETCH_BINARY to a fastfetch executable.".format(
+                describe_system(system), hint
+            )
         )
 
-    version_dir = os.path.join(cache_root(env, system["platform"]), manifest["version"])
+    root = cache_root(env, system["platform"])
+    pinned_version = (env.get("PACKFETCH_VERSION") or "").strip() or None
+    custom_base = (env.get("PACKFETCH_DOWNLOAD_BASE") or "").rstrip("/") or None
+    force_update = _is_truthy(env.get("PACKFETCH_UPDATE"))
+    track_current = not pinned_version and not custom_base
+
+    if track_current and not force_update:
+        current = _read_current(root, target)
+        if current:
+            return current
+
+    version = pinned_version or ("custom" if custom_base else resolve_latest())
+    version_dir = os.path.join(root, version)
     install_dir = os.path.join(version_dir, target)
     installed = read_installed(install_dir)
     if installed:
+        if track_current:
+            _write_current(root, target, version)
         return installed
 
-    base = (env.get("PACKFETCH_DOWNLOAD_BASE") or manifest["downloadBase"]).rstrip("/")
-    url = "{}/{}".format(base, asset["file"])
-    log("packfetch: downloading fastfetch {} for {} ({})...".format(manifest["version"], target, _format_size(asset["size"])))
+    file_name = asset_file_name(target)
+    base = custom_base or "{}/download/{}".format(RELEASES_BASE, urllib.parse.quote(version, safe=""))
+    url = "{}/{}".format(base, file_name)
+    log("packfetch: downloading fastfetch {} for {}...".format(version, target))
     archive = fetch_archive(url)
-    actual = sha256(archive)
-    if actual != asset["sha256"]:
-        raise PackfetchError("Checksum mismatch for {}: expected {}, got {}".format(asset["file"], asset["sha256"], actual))
+    checksums = fetch_checksums("{}/SHA256SUMS.txt".format(base))
+    expected_sha256 = checksums.get(file_name) if checksums else None
+    if expected_sha256:
+        actual = sha256(archive)
+        if actual != expected_sha256:
+            raise PackfetchError("Checksum mismatch for {}: expected {}, got {}".format(file_name, expected_sha256, actual))
 
     os.makedirs(version_dir, exist_ok=True)
     staging = os.path.join(version_dir, ".{}-{}-{}".format(target, os.getpid(), secrets.token_hex(4)))
     try:
         os.makedirs(staging)
-        extract_archive(archive, asset["file"], staging)
+        extract_archive(archive, file_name, staging)
         executable_name = "fastfetch.exe" if target.startswith("windows-") else "fastfetch"
         executable = find_executable(staging, executable_name)
         if not executable:
-            raise PackfetchError("{} does not contain {}".format(asset["file"], executable_name))
+            raise PackfetchError("{} does not contain {}".format(file_name, executable_name))
+
+        if not forced_target and system["platform"] == "darwin":
+            with open(executable, "rb") as handle:
+                min_os = macho_minimum_os(handle.read())
+            if not meets_minimum_os(min_os, system):
+                system_fastfetch = shutil.which("fastfetch", path=env.get("PATH"))
+                if system_fastfetch:
+                    return system_fastfetch
+                raise PackfetchError(
+                    "The prebuilt fastfetch {} needs macOS {} or later, but this system has macOS {}. Install fastfetch with your package manager (brew install fastfetch), or set PACKFETCH_BINARY to a fastfetch executable.".format(
+                        version, min_os, system["macos_version"]
+                    )
+                )
+
         relative = os.path.relpath(executable, staging)
-        write_marker(staging, manifest["version"], target, executable)
+        write_marker(staging, version, target, executable)
         if os.path.exists(install_dir):
             shutil.rmtree(install_dir, ignore_errors=True)
         try:
@@ -321,8 +473,12 @@ def ensure_fastfetch(env=None, system=None, manifest=None, fetch_archive=downloa
         except OSError:
             winner = read_installed(install_dir)
             if winner:
+                if track_current:
+                    _write_current(root, target, version)
                 return winner
             raise
+        if track_current:
+            _write_current(root, target, version)
         return os.path.join(install_dir, relative)
     finally:
         shutil.rmtree(staging, ignore_errors=True)

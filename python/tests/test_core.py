@@ -1,4 +1,5 @@
 import os
+import struct
 import unittest
 
 from packfetch import _core
@@ -6,6 +7,27 @@ from packfetch import _core
 from .helpers import TempDirMixin, make_tar_gz, make_zip
 
 LINUX = {"platform": "linux", "arch": "x64", "libc": "glibc", "libc_version": "2.39", "os_version": "", "macos_version": None}
+
+
+def thin_macho(major, minor=0, command=0x32):
+    buf = bytearray(64)
+    struct.pack_into("<I", buf, 0, 0xFEEDFACF)
+    struct.pack_into("<I", buf, 16, 1)
+    struct.pack_into("<I", buf, 32, command)
+    struct.pack_into("<I", buf, 36, 24)
+    struct.pack_into("<I", buf, 44 if command == 0x32 else 40, (major << 16) | (minor << 8))
+    return bytes(buf)
+
+
+def fat_macho(slices):
+    header = bytearray(8 + len(slices) * 20)
+    struct.pack_into(">I", header, 0, 0xCAFEBABE)
+    struct.pack_into(">I", header, 4, len(slices))
+    offset = len(header)
+    for index, chunk in enumerate(slices):
+        struct.pack_into(">II", header, 8 + index * 20 + 8, offset, len(chunk))
+        offset += len(chunk)
+    return bytes(header) + b"".join(slices)
 
 
 class ResolveTargetTest(unittest.TestCase):
@@ -37,11 +59,9 @@ class ResolveTargetTest(unittest.TestCase):
             with self.subTest(system=system):
                 self.assertEqual(_core.resolve_target(system), expected)
 
-    def test_manifest_has_assets_for_targets(self):
-        manifest = _core.load_manifest()
-        for system, expected in self.cases:
-            if expected:
-                self.assertIn(expected, manifest["assets"])
+    def test_asset_file_names(self):
+        self.assertEqual(_core.asset_file_name("linux-amd64"), "fastfetch-linux-amd64.tar.gz")
+        self.assertEqual(_core.asset_file_name("windows-amd64"), "fastfetch-windows-amd64.zip")
 
     def test_architecture_names(self):
         self.assertEqual(_core._arch_name("AMD64"), "x64")
@@ -51,10 +71,14 @@ class ResolveTargetTest(unittest.TestCase):
         self.assertEqual(_core._arch_name("ppc64le"), "ppc64")
 
     def test_minimum_macos(self):
-        asset = {"minOs": "26.0"}
-        self.assertTrue(_core.meets_minimum_os(asset, {"platform": "darwin", "macos_version": "26.1"}))
-        self.assertFalse(_core.meets_minimum_os(asset, {"platform": "darwin", "macos_version": "15.6.1"}))
-        self.assertTrue(_core.meets_minimum_os(asset, {"platform": "linux"}))
+        self.assertTrue(_core.meets_minimum_os("26.0", {"platform": "darwin", "macos_version": "26.1"}))
+        self.assertFalse(_core.meets_minimum_os("26.0", {"platform": "darwin", "macos_version": "15.6.1"}))
+        self.assertTrue(_core.meets_minimum_os("26.0", {"platform": "linux"}))
+
+    def test_macho_minimum_os(self):
+        self.assertEqual(_core.macho_minimum_os(thin_macho(15, 2)), "15.2")
+        self.assertEqual(_core.macho_minimum_os(thin_macho(10, 13, command=0x24)), "10.13")
+        self.assertEqual(_core.macho_minimum_os(fat_macho([thin_macho(15, 0), thin_macho(26, 0)])), "26.0")
 
 
 class ExtractArchiveTest(TempDirMixin, unittest.TestCase):
@@ -90,85 +114,119 @@ class ExtractArchiveTest(TempDirMixin, unittest.TestCase):
 class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
     def setUp(self):
         self.cache = self.make_temp_dir()
-        self.bundled = os.path.join(self.cache, "no-bundle")
         self.requests = []
+        self.resolve_count = 0
+        self.latest_version = "9.9.9"
 
-    def context(self, archive, file_name="fastfetch-linux-amd64.tar.gz", target="linux-amd64"):
-        manifest = {
-            "version": "9.9.9",
-            "downloadBase": "https://example.test/releases/9.9.9",
-            "assets": {target: {"file": file_name, "size": len(archive), "sha256": _core.sha256(archive)}},
-        }
+    def context(self, archive, file_name="fastfetch-linux-amd64.tar.gz", include_checksums=True):
+        def resolve_latest():
+            self.resolve_count += 1
+            return self.latest_version
 
         def fetch_archive(url):
             self.requests.append(url)
             return archive
 
+        def fetch_checksums(url):
+            return {file_name: _core.sha256(archive)} if include_checksums else None
+
         return {
             "env": {"PACKFETCH_CACHE_DIR": self.cache},
-            "manifest": manifest,
+            "resolve_latest": resolve_latest,
             "fetch_archive": fetch_archive,
+            "fetch_checksums": fetch_checksums,
             "log": lambda message: None,
-            "bundled_dir": self.bundled,
         }
 
-    def test_downloads_and_caches(self):
+    def test_resolves_downloads_and_caches(self):
         context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
         first = _core.ensure_fastfetch(system=LINUX, **context)
         self.assertEqual(first, os.path.join(self.cache, "9.9.9", "linux-amd64", "x", "usr", "bin", "fastfetch"))
         self.assertEqual(self.read(first), b"bin")
         self.assertEqual(_core.ensure_fastfetch(system=LINUX, **context), first)
-        self.assertEqual(self.requests, ["https://example.test/releases/9.9.9/fastfetch-linux-amd64.tar.gz"])
+        self.assertEqual(self.requests, ["https://github.com/fastfetch-cli/fastfetch/releases/download/9.9.9/fastfetch-linux-amd64.tar.gz"])
+        self.assertEqual(self.resolve_count, 1)
+
+    def test_updates_when_packfetch_update_is_set(self):
+        self.latest_version = "2.72.0"
+        context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
+        first = _core.ensure_fastfetch(system=LINUX, **context)
+        self.assertIn("2.72.0", first)
+
+        self.latest_version = "2.73.1"
+        update_env = dict(context["env"], PACKFETCH_UPDATE="1")
+        updated = _core.ensure_fastfetch(system=LINUX, **dict(context, env=update_env))
+        self.assertIn("2.73.1", updated)
+        self.assertEqual(self.resolve_count, 2)
+        self.assertEqual(_core.ensure_fastfetch(system=LINUX, **context), updated)
+        self.assertEqual(self.resolve_count, 2)
+
+    def test_pinned_version_does_not_overwrite_current(self):
+        self.latest_version = "2.73.1"
+        context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
+        latest = _core.ensure_fastfetch(system=LINUX, **context)
+        self.assertIn("2.73.1", latest)
+
+        pinned_env = dict(context["env"], PACKFETCH_VERSION="2.70.0")
+        pinned = _core.ensure_fastfetch(system=LINUX, **dict(context, env=pinned_env))
+        self.assertIn("2.70.0", pinned)
+        self.assertEqual(self.resolve_count, 1)
+        self.assertEqual(_core.ensure_fastfetch(system=LINUX, **context), latest)
 
     def test_windows_zip(self):
-        context = self.context(make_zip([("fastfetch.exe", b"exe")]), "fastfetch-windows-amd64.zip", "windows-amd64")
+        context = self.context(make_zip([("fastfetch.exe", b"exe")]), "fastfetch-windows-amd64.zip")
         executable = _core.ensure_fastfetch(system={"platform": "win32", "arch": "x64"}, **context)
         self.assertEqual(os.path.basename(executable), "fastfetch.exe")
 
     def test_checksum_mismatch(self):
         context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
-        context["manifest"]["assets"]["linux-amd64"]["sha256"] = "0" * 64
+        context["fetch_checksums"] = lambda url: {"fastfetch-linux-amd64.tar.gz": "0" * 64}
         with self.assertRaisesRegex(_core.PackfetchError, "Checksum mismatch"):
             _core.ensure_fastfetch(system=LINUX, **context)
 
-    def test_prefers_bundled_build(self):
-        executable = self.touch(os.path.join(self.bundled, "bin", "fastfetch"))
-        _core.write_marker(self.bundled, "9.9.9", "linux-amd64", executable)
-        context = self.context(b"")
-        self.assertEqual(_core.ensure_fastfetch(system=LINUX, **context), executable)
-        self.assertEqual(self.requests, [])
+    def test_missing_checksums_file_is_allowed(self):
+        context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]), include_checksums=False)
+        executable = _core.ensure_fastfetch(system=LINUX, **context)
+        self.assertEqual(self.read(executable), b"bin")
 
-    def test_forced_target_skips_other_bundled_build(self):
-        executable = self.touch(os.path.join(self.bundled, "bin", "fastfetch"))
-        _core.write_marker(self.bundled, "9.9.9", "linux-amd64", executable)
-        context = self.context(make_tar_gz([("y/usr/bin/fastfetch", b"bin", 0o755)]), target="linux-amd64-polyfilled")
-        context["env"]["PACKFETCH_TARGET"] = "linux-amd64-polyfilled"
-        self.assertIn("linux-amd64-polyfilled", _core.ensure_fastfetch(system=LINUX, **context))
+    def test_download_base_skips_latest_resolution(self):
+        context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
+        context["env"]["PACKFETCH_DOWNLOAD_BASE"] = "https://mirror.test/ff/"
+        _core.ensure_fastfetch(system=LINUX, **context)
+        self.assertEqual(self.requests, ["https://mirror.test/ff/fastfetch-linux-amd64.tar.gz"])
+        self.assertEqual(self.resolve_count, 0)
 
     def test_binary_override(self):
         context = self.context(b"")
         context["env"]["PACKFETCH_BINARY"] = "/opt/fastfetch"
         self.assertEqual(_core.ensure_fastfetch(system=LINUX, **context), os.path.abspath("/opt/fastfetch"))
+        self.assertEqual(self.resolve_count, 0)
 
     def test_old_macos_uses_path_or_fails(self):
-        context = self.context(b"", "fastfetch-macos-universal.tar.gz", "macos-universal")
-        context["manifest"]["assets"]["macos-universal"]["minOs"] = "26.0"
+        archive = make_tar_gz([("ff/usr/bin/fastfetch", thin_macho(26, 0), 0o755)])
+        context = self.context(archive, "fastfetch-macos-universal.tar.gz")
         old_mac = {"platform": "darwin", "arch": "arm64", "macos_version": "15.5"}
         context["env"]["PATH"] = os.path.join(self.cache, "empty")
         with self.assertRaisesRegex(_core.PackfetchError, "needs macOS 26.0 or later.*brew install fastfetch"):
             _core.ensure_fastfetch(system=old_mac, **context)
+
         fastfetch = self.touch(os.path.join(self.cache, "path", "fastfetch"))
         os.chmod(fastfetch, 0o755)
         context["env"]["PATH"] = os.path.dirname(fastfetch)
         if os.name != "nt":
             self.assertEqual(_core.ensure_fastfetch(system=old_mac, **context), fastfetch)
-        self.assertEqual(self.requests, [])
 
     def test_unsupported_platform(self):
         context = self.context(b"")
         context["env"]["PATH"] = os.path.join(self.cache, "empty")
         with self.assertRaisesRegex(_core.PackfetchError, "No prebuilt fastfetch"):
             _core.ensure_fastfetch(system={"platform": "aix", "arch": "ppc64"}, **context)
+
+    def test_parsers(self):
+        self.assertEqual(_core.parse_tag_from_location("https://github.com/fastfetch-cli/fastfetch/releases/tag/2.73.1"), "2.73.1")
+        self.assertIsNone(_core.parse_tag_from_location("https://github.com/fastfetch-cli/fastfetch/releases/latest"))
+        sums = _core.parse_checksums("{}  fastfetch-linux-amd64.tar.gz\n".format("A" * 64))
+        self.assertEqual(sums["fastfetch-linux-amd64.tar.gz"], "a" * 64)
 
     def test_cache_root(self):
         self.assertEqual(_core.cache_root({"PACKFETCH_CACHE_DIR": "/c"}, "linux", "/h"), os.path.abspath("/c"))
