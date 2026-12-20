@@ -65,7 +65,9 @@ class BuildWheelsTest(TempDirMixin, unittest.TestCase):
             self.assertIn("packfetch = packfetch:main", wheel_archive.read("packfetch-1.2.3.dist-info/entry_points.txt").decode())
             metadata = wheel_archive.read("packfetch-1.2.3.dist-info/METADATA").decode()
             self.assertIn("Name: packfetch\nVersion: 1.2.3\n", metadata)
-            self.assertIn("License-Expression: MIT", metadata)
+            self.assertIn("License-Expression: MIT\n", metadata)
+            self.assertIn("packfetch-1.2.3.dist-info/licenses/LICENSE", names)
+            self.assertIn("packfetch-1.2.3.dist-info/licenses/THIRD_PARTY_NOTICES.md", names)
         self.assert_valid_record(wheel)
 
     def test_macos_wheel_uses_minimum_os(self):
@@ -77,7 +79,14 @@ class BuildWheelsTest(TempDirMixin, unittest.TestCase):
         wheel = self.build("windows-amd64", "fastfetch-windows-amd64.zip", make_zip([("fastfetch.exe", b"exe"), ("lua55.dll", b"dll")]))
         self.assertTrue(wheel.endswith("-py3-none-win_amd64.whl"))
         with zipfile.ZipFile(wheel) as archive:
-            self.assertIn("packfetch/_fastfetch/lua55.dll", archive.namelist())
+            names = archive.namelist()
+            self.assertIn("packfetch/_fastfetch/lua55.dll", names)
+            metadata = archive.read("packfetch-1.2.3.dist-info/METADATA").decode()
+            self.assertIn("License-Expression: MIT AND LGPL-2.1-or-later\n", metadata)
+            for name in ("licenses/pawnio/COPYING", "licenses/pawnio/IntelMSR.p", "licenses/MinGW-w64-runtime.txt", "THIRD_PARTY_NOTICES.md"):
+                self.assertIn("License-File: " + name + "\n", metadata)
+                self.assertIn("packfetch-1.2.3.dist-info/licenses/" + name, names)
+        self.assert_valid_record(wheel)
 
     def test_pure_wheel(self):
         out = self.make_temp_dir()

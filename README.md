@@ -110,8 +110,9 @@ npm run build:wheels
 To pin the latest fastfetch release, do these steps:
 
 1. Run `npm run update-fastfetch`. To pin a specific release, add its tag, for example `npm run update-fastfetch -- 2.72.0`.
-2. Run `npm test` and `npm run test:python`.
-3. Increase the version in `package.json`. The Python package uses the same version.
+2. Compare `LICENSE` and `src/3rdparty` in the fastfetch repository between the old tag and the new tag. If they changed, update `THIRD_PARTY_NOTICES.md` and `licenses/`.
+3. Run `npm test` and `npm run test:python`.
+4. Increase the version in `package.json`. The Python package uses the same version.
 
 ## Release
 
@@ -121,7 +122,7 @@ Do these steps one time:
 
 1. On PyPI, open **Your account**, then **Publishing**. Add a pending trusted publisher with the project name `packfetch`, the owner `wojd0`, the repository `packfetch`, the workflow `release.yml`, and the environment `pypi`.
 2. Publish the first npm version from your computer: run `npm login`, then `npm publish`.
-3. On npmjs.com, open the package settings of `packfetch`. Add a trusted publisher with the repository `wojd0/packfetch` and the workflow `release.yml`.
+3. On npmjs.com, open the package settings of `packfetch`. Add a trusted publisher with the repository `wojd0/packfetch` and the workflow `release.yml`. In **Allowed actions**, permit `npm publish`.
 
 Then, for each release, do these steps:
 
@@ -130,6 +131,8 @@ Then, for each release, do these steps:
 
 ## License
 
-packfetch has the [MIT license](LICENSE). fastfetch also has the MIT license. Refer to [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+packfetch has the [MIT license](LICENSE). fastfetch also has the MIT license, with copyright by Linus Dierheimer and Carter Li.
+
+The fastfetch builds also contain third-party components. The Windows build contains one module with the LGPL-2.1-or-later license. Refer to [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for all notices.
 
 packfetch is not an official fastfetch project.
