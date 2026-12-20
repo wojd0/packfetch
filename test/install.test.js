@@ -84,6 +84,87 @@ test("updates cached version when PACKFETCH_UPDATE=1", async (t) => {
   assert.equal(context.resolveCount, 2);
 });
 
+test("does not auto-update by default on a new day", async (t) => {
+  const archive = makeTarGz([{ name: "x/usr/bin/fastfetch", data: "bin", mode: 0o755 }]);
+  const context = setup(t, archive, { version: "2.72.0" });
+  let day = new Date("2026-12-20T10:00:00");
+  const now = () => day;
+
+  const first = await ensureFastfetch({ ...context, system: linux, now });
+  context.setVersion("2.73.1");
+  day = new Date("2026-12-21T10:00:00");
+
+  const nextDay = await ensureFastfetch({ ...context, system: linux, now });
+  assert.equal(nextDay, first);
+  assert.equal(context.resolveCount, 1);
+});
+
+test("checks for updates once per day when PACKFETCH_AUTO_UPDATE=1", async (t) => {
+  const archive = makeTarGz([{ name: "x/usr/bin/fastfetch", data: "bin", mode: 0o755 }]);
+  const context = setup(t, archive, { version: "2.72.0" });
+  const env = { ...context.env, PACKFETCH_AUTO_UPDATE: "1" };
+  let day = new Date("2026-12-20T10:00:00");
+  const now = () => day;
+
+  const first = await ensureFastfetch({ ...context, env, system: linux, now });
+  assert.ok(first.includes(path.join("2.72.0", "linux-amd64")));
+  assert.equal(context.resolveCount, 1);
+
+  // Same day: does not re-check
+  context.setVersion("2.73.1");
+  const sameDay = await ensureFastfetch({ ...context, env, system: linux, now });
+  assert.equal(sameDay, first);
+  assert.equal(context.resolveCount, 1);
+
+  // Next day: checks and updates to 2.73.1
+  day = new Date("2026-12-21T08:00:00");
+  const nextDay = await ensureFastfetch({ ...context, env, system: linux, now });
+  assert.ok(nextDay.includes(path.join("2.73.1", "linux-amd64")));
+  assert.equal(context.resolveCount, 2);
+
+  // Later on that same next day: does not re-check
+  const laterNextDay = await ensureFastfetch({ ...context, env, system: linux, now });
+  assert.equal(laterNextDay, nextDay);
+  assert.equal(context.resolveCount, 2);
+
+  // Third day, no newer version: checks once, then caches the check for the rest of the day
+  day = new Date("2026-12-22T09:00:00");
+  const thirdDay = await ensureFastfetch({ ...context, env, system: linux, now });
+  assert.equal(thirdDay, nextDay);
+  assert.equal(context.resolveCount, 3);
+  assert.equal(context.requests.length, 2);
+
+  const laterThirdDay = await ensureFastfetch({ ...context, env, system: linux, now });
+  assert.equal(laterThirdDay, nextDay);
+  assert.equal(context.resolveCount, 3);
+});
+
+test("falls back to cached binary if daily auto-update check fails, unless PACKFETCH_UPDATE=1", async (t) => {
+  const archive = makeTarGz([{ name: "x/usr/bin/fastfetch", data: "bin", mode: 0o755 }]);
+  const context = setup(t, archive, { version: "2.72.0" });
+  const env = { ...context.env, PACKFETCH_AUTO_UPDATE: "1" };
+  let day = new Date("2026-12-20T10:00:00");
+  const now = () => day;
+
+  const first = await ensureFastfetch({ ...context, env, system: linux, now });
+  assert.ok(first.includes(path.join("2.72.0", "linux-amd64")));
+
+  day = new Date("2026-12-21T10:00:00");
+  const offline = {
+    ...context,
+    resolveLatest: async () => {
+      throw new Error("network down");
+    },
+  };
+  const fallback = await ensureFastfetch({ ...offline, env, system: linux, now });
+  assert.equal(fallback, first);
+
+  await assert.rejects(
+    ensureFastfetch({ ...offline, env: { ...env, PACKFETCH_UPDATE: "1" }, system: linux, now }),
+    /network down/,
+  );
+});
+
 test("uses PACKFETCH_VERSION without resolving latest or changing current pointer", async (t) => {
   const archive = makeTarGz([{ name: "x/usr/bin/fastfetch", data: "bin", mode: 0o755 }]);
   const context = setup(t, archive, { version: "2.73.1" });

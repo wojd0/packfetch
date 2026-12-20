@@ -1,3 +1,4 @@
+import datetime
 import hashlib
 import io
 import json
@@ -216,6 +217,10 @@ def _is_truthy(value):
     return str(value or "").strip().lower() in ("1", "true", "yes")
 
 
+def _local_date(today=None):
+    return (today or datetime.date.today()).strftime("%Y-%m-%d")
+
+
 def _current_marker_path(root, target):
     return os.path.join(root, "current-{}.json".format(target))
 
@@ -360,15 +365,22 @@ def _read_current(root, target):
     version = pointer.get("version")
     if not isinstance(version, str) or not version:
         return None
-    return read_installed(os.path.join(root, version, target))
+    executable = read_installed(os.path.join(root, version, target))
+    if not executable:
+        return None
+    checked_date = pointer.get("checkedDate")
+    return {
+        "executable": executable,
+        "checked_date": checked_date if isinstance(checked_date, str) else None,
+    }
 
 
-def _write_current(root, target, version):
+def _write_current(root, target, version, checked_date):
     os.makedirs(root, exist_ok=True)
     temp = os.path.join(root, ".current-{}-{}-{}.json".format(target, os.getpid(), secrets.token_hex(4)))
     try:
         with open(temp, "w", encoding="utf-8") as handle:
-            json.dump({"version": version, "target": target}, handle)
+            json.dump({"version": version, "target": target, "checkedDate": checked_date}, handle)
         os.replace(temp, _current_marker_path(root, target))
     finally:
         if os.path.exists(temp):
@@ -390,6 +402,7 @@ def ensure_fastfetch(
     fetch_archive=download,
     fetch_checksums=download_checksums,
     log=_log,
+    now=datetime.date.today,
 ):
     env = os.environ if env is None else env
     if env.get("PACKFETCH_BINARY"):
@@ -413,75 +426,83 @@ def ensure_fastfetch(
     pinned_version = (env.get("PACKFETCH_VERSION") or "").strip() or None
     custom_base = (env.get("PACKFETCH_DOWNLOAD_BASE") or "").rstrip("/") or None
     force_update = _is_truthy(env.get("PACKFETCH_UPDATE"))
+    # TODO(3.0.0): enable daily auto-update by default.
+    auto_update = _is_truthy(env.get("PACKFETCH_AUTO_UPDATE"))
     track_current = not pinned_version and not custom_base
+    today = _local_date(now())
 
-    if track_current and not force_update:
-        current = _read_current(root, target)
-        if current:
-            return current
+    current = _read_current(root, target) if track_current else None
+    if current and not force_update and (not auto_update or current["checked_date"] == today):
+        return current["executable"]
 
-    version = pinned_version or ("custom" if custom_base else resolve_latest())
-    version_dir = os.path.join(root, version)
-    install_dir = os.path.join(version_dir, target)
-    installed = read_installed(install_dir)
-    if installed:
-        if track_current:
-            _write_current(root, target, version)
-        return installed
-
-    file_name = asset_file_name(target)
-    base = custom_base or "{}/download/{}".format(RELEASES_BASE, urllib.parse.quote(version, safe=""))
-    url = "{}/{}".format(base, file_name)
-    log("packfetch: downloading fastfetch {} for {}...".format(version, target))
-    archive = fetch_archive(url)
-    checksums = fetch_checksums("{}/SHA256SUMS.txt".format(base))
-    expected_sha256 = checksums.get(file_name) if checksums else None
-    if expected_sha256:
-        actual = sha256(archive)
-        if actual != expected_sha256:
-            raise PackfetchError("Checksum mismatch for {}: expected {}, got {}".format(file_name, expected_sha256, actual))
-
-    os.makedirs(version_dir, exist_ok=True)
-    staging = os.path.join(version_dir, ".{}-{}-{}".format(target, os.getpid(), secrets.token_hex(4)))
+    can_fallback = bool(current and not force_update)
     try:
-        os.makedirs(staging)
-        extract_archive(archive, file_name, staging)
-        executable_name = "fastfetch.exe" if target.startswith("windows-") else "fastfetch"
-        executable = find_executable(staging, executable_name)
-        if not executable:
-            raise PackfetchError("{} does not contain {}".format(file_name, executable_name))
+        version = pinned_version or ("custom" if custom_base else resolve_latest())
+        version_dir = os.path.join(root, version)
+        install_dir = os.path.join(version_dir, target)
+        installed = read_installed(install_dir)
+        if installed:
+            if track_current:
+                _write_current(root, target, version, today)
+            return installed
 
-        if not forced_target and system["platform"] == "darwin":
-            with open(executable, "rb") as handle:
-                min_os = macho_minimum_os(handle.read())
-            if not meets_minimum_os(min_os, system):
-                system_fastfetch = shutil.which("fastfetch", path=env.get("PATH"))
-                if system_fastfetch:
-                    return system_fastfetch
-                raise PackfetchError(
-                    "The prebuilt fastfetch {} needs macOS {} or later, but this system has macOS {}. Install fastfetch with your package manager (brew install fastfetch), or set PACKFETCH_BINARY to a fastfetch executable.".format(
-                        version, min_os, system["macos_version"]
-                    )
-                )
+        file_name = asset_file_name(target)
+        base = custom_base or "{}/download/{}".format(RELEASES_BASE, urllib.parse.quote(version, safe=""))
+        url = "{}/{}".format(base, file_name)
+        log("packfetch: downloading fastfetch {} for {}...".format(version, target))
+        archive = fetch_archive(url)
+        checksums = fetch_checksums("{}/SHA256SUMS.txt".format(base))
+        expected_sha256 = checksums.get(file_name) if checksums else None
+        if expected_sha256:
+            actual = sha256(archive)
+            if actual != expected_sha256:
+                raise PackfetchError("Checksum mismatch for {}: expected {}, got {}".format(file_name, expected_sha256, actual))
 
-        relative = os.path.relpath(executable, staging)
-        write_marker(staging, version, target, executable)
-        if os.path.exists(install_dir):
-            shutil.rmtree(install_dir, ignore_errors=True)
+        os.makedirs(version_dir, exist_ok=True)
+        staging = os.path.join(version_dir, ".{}-{}-{}".format(target, os.getpid(), secrets.token_hex(4)))
         try:
-            os.rename(staging, install_dir)
-        except OSError:
-            winner = read_installed(install_dir)
-            if winner:
-                if track_current:
-                    _write_current(root, target, version)
-                return winner
-            raise
-        if track_current:
-            _write_current(root, target, version)
-        return os.path.join(install_dir, relative)
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
+            os.makedirs(staging)
+            extract_archive(archive, file_name, staging)
+            executable_name = "fastfetch.exe" if target.startswith("windows-") else "fastfetch"
+            executable = find_executable(staging, executable_name)
+            if not executable:
+                raise PackfetchError("{} does not contain {}".format(file_name, executable_name))
+
+            if not forced_target and system["platform"] == "darwin":
+                with open(executable, "rb") as handle:
+                    min_os = macho_minimum_os(handle.read())
+                if not meets_minimum_os(min_os, system):
+                    system_fastfetch = shutil.which("fastfetch", path=env.get("PATH"))
+                    if system_fastfetch:
+                        return system_fastfetch
+                    raise PackfetchError(
+                        "The prebuilt fastfetch {} needs macOS {} or later, but this system has macOS {}. Install fastfetch with your package manager (brew install fastfetch), or set PACKFETCH_BINARY to a fastfetch executable.".format(
+                            version, min_os, system["macos_version"]
+                        )
+                    )
+
+            relative = os.path.relpath(executable, staging)
+            write_marker(staging, version, target, executable)
+            if os.path.exists(install_dir):
+                shutil.rmtree(install_dir, ignore_errors=True)
+            try:
+                os.rename(staging, install_dir)
+            except OSError:
+                winner = read_installed(install_dir)
+                if winner:
+                    if track_current:
+                        _write_current(root, target, version, today)
+                    return winner
+                raise
+            if track_current:
+                _write_current(root, target, version, today)
+            return os.path.join(install_dir, relative)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+    except PackfetchError:
+        if can_fallback:
+            return current["executable"]
+        raise
 
 
 def _make_executable(path):

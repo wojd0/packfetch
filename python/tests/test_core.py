@@ -1,3 +1,4 @@
+import datetime
 import os
 import struct
 import unittest
@@ -160,6 +161,72 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
         self.assertEqual(self.resolve_count, 2)
         self.assertEqual(_core.ensure_fastfetch(system=LINUX, **context), updated)
         self.assertEqual(self.resolve_count, 2)
+
+    def test_does_not_auto_update_by_default(self):
+        self.latest_version = "2.72.0"
+        context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
+        day = [datetime.date(2026, 12, 20)]
+        now = lambda: day[0]
+
+        first = _core.ensure_fastfetch(system=LINUX, now=now, **context)
+        self.latest_version = "2.73.1"
+        day[0] = datetime.date(2026, 12, 21)
+        self.assertEqual(_core.ensure_fastfetch(system=LINUX, now=now, **context), first)
+        self.assertEqual(self.resolve_count, 1)
+
+    def test_auto_updates_once_per_day_when_enabled(self):
+        self.latest_version = "2.72.0"
+        context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
+        auto_context = dict(context, env=dict(context["env"], PACKFETCH_AUTO_UPDATE="1"))
+        day = [datetime.date(2026, 12, 20)]
+        now = lambda: day[0]
+
+        first = _core.ensure_fastfetch(system=LINUX, now=now, **auto_context)
+        self.assertIn("2.72.0", first)
+        self.assertEqual(self.resolve_count, 1)
+
+        # Same day: does not re-check
+        self.latest_version = "2.73.1"
+        self.assertEqual(_core.ensure_fastfetch(system=LINUX, now=now, **auto_context), first)
+        self.assertEqual(self.resolve_count, 1)
+
+        # Next day: checks and updates to 2.73.1
+        day[0] = datetime.date(2026, 12, 21)
+        next_day = _core.ensure_fastfetch(system=LINUX, now=now, **auto_context)
+        self.assertIn("2.73.1", next_day)
+        self.assertEqual(self.resolve_count, 2)
+
+        # Later on that same next day: does not re-check
+        self.assertEqual(_core.ensure_fastfetch(system=LINUX, now=now, **auto_context), next_day)
+        self.assertEqual(self.resolve_count, 2)
+
+        # Third day, no newer version: checks once, then caches the check for the rest of the day
+        day[0] = datetime.date(2026, 12, 22)
+        self.assertEqual(_core.ensure_fastfetch(system=LINUX, now=now, **auto_context), next_day)
+        self.assertEqual(self.resolve_count, 3)
+        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(_core.ensure_fastfetch(system=LINUX, now=now, **auto_context), next_day)
+        self.assertEqual(self.resolve_count, 3)
+
+    def test_daily_auto_update_falls_back_to_cache_on_error(self):
+        self.latest_version = "2.72.0"
+        context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
+        auto_env = dict(context["env"], PACKFETCH_AUTO_UPDATE="1")
+        day = [datetime.date(2026, 12, 20)]
+        now = lambda: day[0]
+
+        first = _core.ensure_fastfetch(system=LINUX, now=now, **dict(context, env=auto_env))
+
+        def fail_resolve():
+            raise _core.PackfetchError("network down")
+
+        day[0] = datetime.date(2026, 12, 21)
+        offline = dict(context, env=auto_env, resolve_latest=fail_resolve)
+        self.assertEqual(_core.ensure_fastfetch(system=LINUX, now=now, **offline), first)
+
+        update_env = dict(auto_env, PACKFETCH_UPDATE="1")
+        with self.assertRaisesRegex(_core.PackfetchError, "network down"):
+            _core.ensure_fastfetch(system=LINUX, now=now, **dict(offline, env=update_env))
 
     def test_pinned_version_does_not_overwrite_current(self):
         self.latest_version = "2.73.1"
