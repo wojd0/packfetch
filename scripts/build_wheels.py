@@ -34,6 +34,9 @@ PLATFORM_TAGS = {
     "windows-aarch64": ["win_arm64"],
 }
 
+LICENSE_FILES = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+WINDOWS_LICENSE_DIR = "licenses"
+
 
 def read_text(name):
     with open(os.path.join(ROOT, name), encoding="utf-8") as handle:
@@ -71,16 +74,28 @@ def platform_tags(target, asset):
     return PLATFORM_TAGS[target]
 
 
-def metadata(info):
+def license_files(target):
+    names = list(LICENSE_FILES)
+    if target.startswith("windows-"):
+        for directory, directories, files in os.walk(os.path.join(ROOT, WINDOWS_LICENSE_DIR)):
+            directories.sort()
+            names += [os.path.relpath(os.path.join(directory, name), ROOT).replace(os.sep, "/") for name in sorted(files)]
+    return names
+
+
+def license_expression(target):
+    return "MIT AND LGPL-2.1-or-later" if target.startswith("windows-") else "MIT"
+
+
+def metadata(info, target):
     lines = [
         "Metadata-Version: 2.4",
         "Name: packfetch",
         "Version: " + info["version"],
         "Summary: " + info["summary"],
         "Author: " + info["author"],
-        "License-Expression: MIT",
-        "License-File: LICENSE",
-        "License-File: THIRD_PARTY_NOTICES.md",
+        "License-Expression: " + license_expression(target),
+        *["License-File: " + name for name in license_files(target)],
         "Project-URL: Homepage, " + REPOSITORY,
         "Project-URL: Source, " + REPOSITORY,
         "Project-URL: Issues, " + REPOSITORY + "/issues",
@@ -104,7 +119,7 @@ def record_line(name, data):
     return "{},sha256={},{}".format(name, digest, len(data))
 
 
-def write_wheel(out_dir, info, tags, files):
+def write_wheel(out_dir, info, target, tags, files):
     dist_info = "packfetch-{}.dist-info".format(info["version"])
     pure = tags == ["any"]
     wheel_file = "\n".join(
@@ -112,11 +127,11 @@ def write_wheel(out_dir, info, tags, files):
         + ["Tag: py3-none-" + tag for tag in tags]
     ) + "\n"
     files = dict(files)
-    files[dist_info + "/METADATA"] = (metadata(info).encode("utf-8"), 0o644)
+    files[dist_info + "/METADATA"] = (metadata(info, target).encode("utf-8"), 0o644)
     files[dist_info + "/WHEEL"] = (wheel_file.encode("utf-8"), 0o644)
     files[dist_info + "/entry_points.txt"] = (b"[console_scripts]\npackfetch = packfetch:main\n", 0o644)
-    files[dist_info + "/licenses/LICENSE"] = (read_text("LICENSE").encode("utf-8"), 0o644)
-    files[dist_info + "/licenses/THIRD_PARTY_NOTICES.md"] = (read_text("THIRD_PARTY_NOTICES.md").encode("utf-8"), 0o644)
+    for name in license_files(target):
+        files[dist_info + "/licenses/" + name] = (read_text(name).encode("utf-8"), 0o644)
 
     record_name = dist_info + "/RECORD"
     names = sorted(files, key=lambda name: (name.startswith(dist_info), name))
@@ -201,12 +216,12 @@ def build(out_dir, targets=None, manifest=None, fetch_archive=_core.download, ca
     built = []
     for target in selected:
         if target == "any":
-            built.append(write_wheel(out_dir, info, ["any"], sources))
+            built.append(write_wheel(out_dir, info, target, ["any"], sources))
         else:
             archive = fetch_verified(manifest, target, cache_dir, fetch_archive)
             files = dict(sources)
             files.update(bundled_files(manifest, target, archive))
-            built.append(write_wheel(out_dir, info, platform_tags(target, manifest["assets"][target]), files))
+            built.append(write_wheel(out_dir, info, target, platform_tags(target, manifest["assets"][target]), files))
         log("built " + os.path.basename(built[-1]))
     return built
 
