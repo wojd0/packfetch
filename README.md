@@ -47,15 +47,15 @@ PACKFETCH_VERSION=2.72.0 npx packfetch --version
 
 ### Configuration
 
-| Environment variable | Effect |
-| --- | --- |
-| `PACKFETCH_VERSION` | Pin a fastfetch release tag (e.g. `2.72.0`) instead of the latest release. |
-| `PACKFETCH_UPDATE` | Set to `1` or `true` to check for and download a newer fastfetch release immediately. |
-| `PACKFETCH_AUTO_UPDATE` | Set to `1` or `true` to check for a newer fastfetch release on the first run each day. |
-| `PACKFETCH_BINARY` | Path to a local fastfetch executable (skips downloading and caching). |
-| `PACKFETCH_CACHE_DIR` | Override the cache directory. |
-| `PACKFETCH_DOWNLOAD_BASE` | Mirror base URL containing fastfetch release archives (and optionally `SHA256SUMS.txt`). |
-| `PACKFETCH_TARGET` | Force a specific fastfetch build target (e.g. `linux-amd64-polyfilled`). |
+| Environment variable | Default | Description |
+| --- | --- | --- |
+| `PACKFETCH_VERSION` | Latest release | Pin a specific fastfetch release tag (e.g. `2.72.0`). |
+| `PACKFETCH_UPDATE` | `false` | Check for and download a newer fastfetch release immediately (`1` or `true`). |
+| `PACKFETCH_AUTO_UPDATE` | `false` | Check for a newer fastfetch release on the first run each day (`1` or `true`). |
+| `PACKFETCH_BINARY` | None | Path to a local fastfetch executable; skips downloading and caching. |
+| `PACKFETCH_CACHE_DIR` | See [Cache](#cache) | Directory used to store downloaded fastfetch binaries. |
+| `PACKFETCH_DOWNLOAD_BASE` | Official GitHub releases | Mirror base URL containing fastfetch release archives (and optionally `SHA256SUMS.txt`). |
+| `PACKFETCH_TARGET` | Auto-detected | Specific fastfetch build target to download (e.g. `linux-amd64-polyfilled`). |
 
 ### Cache
 
