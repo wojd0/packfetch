@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://packfetch.wojciech-duda.com/sitemap.xml

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>packfetch: run fastfetch with npx, uvx or pipx</title>
+<meta name="description" content="Run fastfetch with one command through npx, uvx or pipx. No separate installation required. Works on Linux, macOS and Windows with Node.js or Python.">
+<meta name="author" content="Wojciech Duda">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://packfetch.wojciech-duda.com/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="packfetch">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="https://packfetch.wojciech-duda.com/">
+<meta property="og:title" content="packfetch: run fastfetch with npx, uvx or pipx">
+<meta property="og:description" content="Run fastfetch with one command. No separate installation required.">
+<meta property="og:image" content="https://packfetch.wojciech-duda.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="packfetch: run fastfetch with one command, npx packfetch">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "name": "packfetch",
+      "url": "https://packfetch.wojciech-duda.com/"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "packfetch",
+      "description": "Run fastfetch with one command through npx, uvx or pipx. No separate installation required.",
+      "url": "https://packfetch.wojciech-duda.com/",
+      "image": "https://packfetch.wojciech-duda.com/og.png",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Linux, macOS, Windows",
+      "softwareRequirements": "Node.js 20+ or Python 3.9+",
+      "license": "https://github.com/wojd0/packfetch/blob/main/LICENSE",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "author": { "@type": "Person", "name": "Wojciech Duda", "url": "https://wojciech-duda.com/" },
+      "sameAs": [
+        "https://github.com/wojd0/packfetch",
+        "https://www.npmjs.com/package/packfetch",
+        "https://pypi.org/project/packfetch/"
+      ]
+    }
+  ]
+}
+</script>
+<style>
+:root{color-scheme:light dark}
+body{max-width:640px;margin:0 auto;padding:16px;font:16px/1.5 system-ui,sans-serif}
+h1{margin:0}
+.cmd{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:8px;padding:8px 12px;background:#8882}
+button{font:inherit}
+nav{display:flex;gap:16px}
+@media(prefers-color-scheme:dark){body{background:#000}}
+</style>
+</head>
+<body>
+<main>
+<h1>packfetch</h1>
+<p>Run <a href="https://github.com/fastfetch-cli/fastfetch">fastfetch</a> with one command, no separate installation required. Works on Linux, macOS and Windows with Node.js 20+ or Python 3.9+.</p>
+<nav aria-label="Project links">
+<a href="https://github.com/wojd0/packfetch">GitHub</a>
+<a href="https://www.npmjs.com/package/packfetch">npm</a>
+<a href="https://pypi.org/project/packfetch/">PyPI</a>
+</nav>
+<h2>Run fastfetch with npx, uvx or pipx</h2>
+<div class="cmd"><code>npx packfetch</code><button type="button" aria-label="Copy npx packfetch">Copy</button></div>
+<div class="cmd"><code>uvx packfetch</code><button type="button" aria-label="Copy uvx packfetch">Copy</button></div>
+<div class="cmd"><code>pipx run packfetch</code><button type="button" aria-label="Copy pipx run packfetch">Copy</button></div>
+<h2>Pass any fastfetch arguments</h2>
+<div class="cmd"><code>npx packfetch --logo none --structure os:cpu:memory</code><button type="button" aria-label="Copy npx packfetch --logo none --structure os:cpu:memory">Copy</button></div>
+</main>
+<footer>
+<p>© 2026 <a href="https://wojciech-duda.com/" rel="author">Wojciech Duda</a>. <a href="https://github.com/wojd0/packfetch/blob/main/LICENSE">MIT License</a>.</p>
+</footer>
+<script>
+for (const button of document.querySelectorAll('.cmd button')) {
+  const code = button.previousElementSibling
+  let timer
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent)
+      button.textContent = 'Copied'
+    } catch {
+      getSelection().selectAllChildren(code)
+      const copied = document.execCommand('copy')
+      if (copied) getSelection().removeAllRanges()
+      button.textContent = copied ? 'Copied' : 'Copy failed'
+    }
+    clearTimeout(timer)
+    timer = setTimeout(() => { button.textContent = 'Copy' }, 1500)
+  })
+}
+</script>
+</body>
+</html>
