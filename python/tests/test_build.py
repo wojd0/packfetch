@@ -12,7 +12,7 @@ spec = importlib.util.spec_from_file_location("build_wheels", os.path.join(ROOT,
 build_wheels = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build_wheels)
 
-INFO = {"version": "1.2.3", "summary": "test", "author": "test", "keywords": "fastfetch"}
+INFO = {"version": "1.2.3", "summary": "test", "homepage": "https://home.test/", "author": "test", "keywords": "fastfetch"}
 
 
 class BuildWheelsTest(TempDirMixin, unittest.TestCase):
@@ -49,6 +49,7 @@ class BuildWheelsTest(TempDirMixin, unittest.TestCase):
             metadata = archive.read("packfetch-1.2.3.dist-info/METADATA").decode()
             self.assertIn("Name: packfetch\nVersion: 1.2.3\n", metadata)
             self.assertIn("License-Expression: MIT\n", metadata)
+            self.assertIn("Project-URL: Homepage, https://home.test/\n", metadata)
             self.assertIn("packfetch-1.2.3.dist-info/licenses/LICENSE", names)
         self.assert_valid_record(wheel)
 

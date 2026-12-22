@@ -24,6 +24,7 @@ def package_info():
     return {
         "version": package["version"],
         "summary": package["description"],
+        "homepage": package["homepage"],
         "author": package["author"],
         "keywords": ",".join(package["keywords"]),
     }
@@ -48,7 +49,7 @@ def metadata(info):
         "Author: " + info["author"],
         "License-Expression: MIT",
         *["License-File: " + name for name in LICENSE_FILES],
-        "Project-URL: Homepage, " + REPOSITORY,
+        "Project-URL: Homepage, " + info["homepage"],
         "Project-URL: Source, " + REPOSITORY,
         "Project-URL: Issues, " + REPOSITORY + "/issues",
         "Keywords: " + info["keywords"],
