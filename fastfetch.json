@@ -1,5 +1,6 @@
 {
   "version": "2.73.1",
+  "releasesUrl": "https://github.com/fastfetch-cli/fastfetch/releases",
   "assets": {
     "android-aarch64": {
       "file": "fastfetch-android-aarch64.tar.gz",

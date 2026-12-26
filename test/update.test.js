@@ -75,6 +75,7 @@ test("pins the newest eligible release with verified hashes and bumps the packag
   assert.equal(context.read("package.json").version, "3.0.1");
   assert.deepEqual(context.read("fastfetch.json"), {
     version: "2.74.0",
+    releasesUrl: "https://github.com/fastfetch-cli/fastfetch/releases",
     assets: {
       "linux-amd64": { file: NAMES[0], sha256: sha256(Buffer.from(`2.74.0 ${NAMES[0]}`)) },
       "windows-amd64": { file: NAMES[1], sha256: sha256(Buffer.from(`2.74.0 ${NAMES[1]}`)) },

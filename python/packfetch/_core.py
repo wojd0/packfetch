@@ -17,7 +17,6 @@ import urllib.request
 import zipfile
 
 MARKER = ".packfetch-install.json"
-RELEASES_BASE = "https://github.com/fastfetch-cli/fastfetch/releases"
 MIN_GLIBC_FOR_DEFAULT_BUILD = (2, 34)
 
 _ARCHES = {
@@ -254,8 +253,8 @@ def parse_tag_from_location(location):
     return urllib.parse.unquote(match.group(1)) if match else None
 
 
-def resolve_latest_version():
-    url = RELEASES_BASE + "/latest"
+def resolve_latest_version(releases_url):
+    url = releases_url + "/latest"
     request = urllib.request.Request(url, headers={"User-Agent": "packfetch"}, method="HEAD")
     opener = urllib.request.build_opener(_NoRedirect)
     location = None
@@ -455,7 +454,7 @@ def ensure_fastfetch(
             if not asset:
                 raise PackfetchError("No prebuilt fastfetch {} is available for {}".format(version, target))
         file_name = asset["file"] if asset else asset_file_name(target)
-        base = mirror or "{}/download/{}".format(RELEASES_BASE, urllib.parse.quote(version, safe=""))
+        base = mirror or "{}/download/{}".format(manifest["releasesUrl"], urllib.parse.quote(version, safe=""))
         url = "{}/{}".format(base, file_name)
         log("packfetch: downloading fastfetch {} for {}...".format(version, target))
         archive = fetch_archive(url)
@@ -512,7 +511,7 @@ def ensure_fastfetch(
 
     if follow_latest and (force_update or (auto_update and (not current or current["checked_date"] != today))):
         try:
-            latest = resolve_latest()
+            latest = resolve_latest(manifest["releasesUrl"])
             version = latest if _version_tuple(latest) > _version_tuple(manifest["version"]) else manifest["version"]
             executable = install(version)
             _write_current(root, target, version, today)

@@ -50,7 +50,7 @@ function setup(t, archive, { file = "fastfetch-linux-amd64.tar.gz", version = "9
     resolveLatest,
     fetchArchive,
     fetchChecksums,
-    manifest: { version: pinned, assets: { [target]: { file, sha256: sha256(archive) } } },
+    manifest: { version: pinned, releasesUrl: "https://releases.test", assets: { [target]: { file, sha256: sha256(archive) } } },
     env: { PACKFETCH_CACHE_DIR: cache },
     log: () => {},
   };
@@ -62,7 +62,7 @@ test("downloads the pinned release, verifies the pinned hash, and never asks for
   const first = await ensureFastfetch({ ...context, system: linux });
   assert.equal(first, path.join(context.cache, "2.72.0", "linux-amd64", "fastfetch-linux-amd64", "usr", "bin", "fastfetch"));
   assert.equal(readFileSync(first, "utf8"), "bin");
-  assert.deepEqual(context.requests, ["https://github.com/fastfetch-cli/fastfetch/releases/download/2.72.0/fastfetch-linux-amd64.tar.gz"]);
+  assert.deepEqual(context.requests, ["https://releases.test/download/2.72.0/fastfetch-linux-amd64.tar.gz"]);
 
   const second = await ensureFastfetch({ ...context, system: linux });
   assert.equal(second, first);
@@ -103,6 +103,7 @@ test("refuses a release without a checksum", async (t) => {
 test("ships a pinned hash for each release asset", () => {
   const manifest = loadManifest();
   assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
+  assert.equal(manifest.releasesUrl, "https://github.com/fastfetch-cli/fastfetch/releases");
   for (const [target, asset] of Object.entries(manifest.assets)) {
     assert.equal(asset.file, assetFileName(target));
     assert.match(asset.sha256, /^[0-9a-f]{64}$/);

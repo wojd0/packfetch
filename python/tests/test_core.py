@@ -121,7 +121,7 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
         self.latest_version = "9.9.9"
 
     def context(self, archive, file_name="fastfetch-linux-amd64.tar.gz", include_checksums=True, pinned="2.72.0"):
-        def resolve_latest():
+        def resolve_latest(releases_url):
             self.resolve_count += 1
             return self.latest_version
 
@@ -134,7 +134,7 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
 
         target = re.sub(r"\.(tar\.gz|zip)$", "", file_name[len("fastfetch-") :])
         return {
-            "manifest": {"version": pinned, "assets": {target: {"file": file_name, "sha256": _core.sha256(archive)}}},
+            "manifest": {"version": pinned, "releasesUrl": "https://releases.test", "assets": {target: {"file": file_name, "sha256": _core.sha256(archive)}}},
             "env": {"PACKFETCH_CACHE_DIR": self.cache},
             "resolve_latest": resolve_latest,
             "fetch_archive": fetch_archive,
@@ -148,7 +148,7 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
         self.assertEqual(first, os.path.join(self.cache, "2.72.0", "linux-amd64", "x", "usr", "bin", "fastfetch"))
         self.assertEqual(self.read(first), b"bin")
         self.assertEqual(_core.ensure_fastfetch(system=LINUX, **context), first)
-        self.assertEqual(self.requests, ["https://github.com/fastfetch-cli/fastfetch/releases/download/2.72.0/fastfetch-linux-amd64.tar.gz"])
+        self.assertEqual(self.requests, ["https://releases.test/download/2.72.0/fastfetch-linux-amd64.tar.gz"])
         self.assertEqual(self.resolve_count, 0)
 
     def test_pinned_hash_mismatch(self):
@@ -174,7 +174,7 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
         context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
         context["env"]["PACKFETCH_AUTO_UPDATE"] = "1"
 
-        def fail_resolve():
+        def fail_resolve(releases_url):
             raise _core.PackfetchError("network down")
 
         context["resolve_latest"] = fail_resolve
@@ -183,6 +183,7 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
     def test_ships_a_pinned_hash_for_each_release_asset(self):
         manifest = _core.load_manifest()
         self.assertRegex(manifest["version"], r"^\d+\.\d+\.\d+$")
+        self.assertEqual(manifest["releasesUrl"], "https://github.com/fastfetch-cli/fastfetch/releases")
         for target, asset in manifest["assets"].items():
             self.assertEqual(asset["file"], _core.asset_file_name(target))
             self.assertRegex(asset["sha256"], r"^[0-9a-f]{64}$")
@@ -256,7 +257,7 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
 
         first = _core.ensure_fastfetch(system=LINUX, now=now, **dict(context, env=auto_env))
 
-        def fail_resolve():
+        def fail_resolve(releases_url):
             raise _core.PackfetchError("network down")
 
         day[0] = datetime.date(2026, 12, 21)

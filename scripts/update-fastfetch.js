@@ -7,6 +7,7 @@ import { parseChecksums, sha256 } from "../lib/install.js";
 import { compareVersions } from "../lib/platform.js";
 
 const API = "https://api.github.com/repos/fastfetch-cli/fastfetch";
+const RELEASES_URL = "https://github.com/fastfetch-cli/fastfetch/releases";
 const OSV_URL = "https://api.osv.dev/v1/query";
 const NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=fastfetch&resultsPerPage=2000";
 const MIN_AGE_MS = 2 * 24 * 60 * 60 * 1000;
@@ -154,7 +155,7 @@ export async function pinRelease(http, release) {
     }
     assets[match[1] ?? match[2]] = { file: asset.name, sha256: digest };
   }
-  return { version: release.tag_name, assets };
+  return { version: release.tag_name, releasesUrl: RELEASES_URL, assets };
 }
 
 export function nextVersion(packageVersion, from, to) {
