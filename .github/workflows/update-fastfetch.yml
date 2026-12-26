@@ -1,0 +1,86 @@
+name: Update fastfetch
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-fastfetch
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Pin the newest eligible fastfetch release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/update-fastfetch.js
+      - id: commit
+        name: Push the version bump for tests
+        run: |
+          if git diff --quiet; then exit 0; fi
+          version="$(node -p "require('./package.json').version")"
+          git config user.name "${GITHUB_REPOSITORY_OWNER}"
+          git config user.email "${GITHUB_REPOSITORY_OWNER_ID}+${GITHUB_REPOSITORY_OWNER}@users.noreply.github.com"
+          git commit -am "chore: release ${version}"
+          git push --force origin HEAD:refs/heads/fastfetch-update
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: bump
+    if: needs.bump.outputs.sha != ''
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.bump.outputs.sha }}
+
+  release:
+    needs: [bump, test]
+    if: ${{ !cancelled() && needs.bump.result == 'success' && needs.test.result != 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Move main to the tested commit
+        if: needs.bump.outputs.sha != ''
+        env:
+          SHA: ${{ needs.bump.outputs.sha }}
+        run: |
+          git fetch origin fastfetch-update
+          git merge --ff-only "${SHA}"
+          git push origin HEAD:main
+          git push origin --delete fastfetch-update
+      - name: Release and publish the current version if necessary
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          fastfetch="$(node -p "require('./fastfetch.json').version")"
+          if ! gh release view "v${version}" >/dev/null 2>&1; then
+            if [ "$(git log -1 --format=%s)" != "chore: release ${version}" ]; then exit 0; fi
+            gh release create "v${version}" --target "$(git rev-parse HEAD)" --title "v${version}" \
+              --notes "$(printf '## Dependencies\n\n- Pin fastfetch %s.' "${fastfetch}")"
+          fi
+          if npm view "packfetch@${version}" version >/dev/null 2>&1 &&
+            curl --silent --fail --output /dev/null "https://pypi.org/pypi/packfetch/${version}/json"; then
+            exit 0
+          fi
+          gh workflow run release.yml --ref "v${version}"
