@@ -200,6 +200,15 @@ def describe_system(system):
     return "{}-{}{}".format(system["platform"], system["arch"], libc)
 
 
+def load_manifest():
+    directory = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(directory, "fastfetch.json")
+    if not os.path.isfile(path):
+        path = os.path.join(directory, os.pardir, os.pardir, "fastfetch.json")
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
 def cache_root(env=None, platform_name=None, home=None):
     env = os.environ if env is None else env
     platform_name = platform_name or _platform_name()
@@ -370,6 +379,7 @@ def _read_current(root, target):
         return None
     checked_date = pointer.get("checkedDate")
     return {
+        "version": version,
         "executable": executable,
         "checked_date": checked_date if isinstance(checked_date, str) else None,
     }
@@ -403,6 +413,7 @@ def ensure_fastfetch(
     fetch_checksums=download_checksums,
     log=_log,
     now=datetime.date.today,
+    manifest=None,
 ):
     env = os.environ if env is None else env
     if env.get("PACKFETCH_BINARY"):
@@ -422,41 +433,41 @@ def ensure_fastfetch(
             )
         )
 
+    manifest = manifest or load_manifest()
     root = cache_root(env, system["platform"])
-    pinned_version = (env.get("PACKFETCH_VERSION") or "").strip() or None
-    custom_base = (env.get("PACKFETCH_DOWNLOAD_BASE") or "").rstrip("/") or None
+    requested_version = (env.get("PACKFETCH_VERSION") or "").strip() or None
+    mirror = (env.get("PACKFETCH_DOWNLOAD_BASE") or "").rstrip("/") or None
     force_update = _is_truthy(env.get("PACKFETCH_UPDATE"))
-    # TODO(3.0.0): enable daily auto-update by default.
     auto_update = _is_truthy(env.get("PACKFETCH_AUTO_UPDATE"))
-    track_current = not pinned_version and not custom_base
+    follow_latest = not requested_version and not mirror
     today = _local_date(now())
 
-    current = _read_current(root, target) if track_current else None
-    if current and not force_update and (not auto_update or current["checked_date"] == today):
-        return current["executable"]
-
-    can_fallback = bool(current and not force_update)
-    try:
-        version = pinned_version or ("custom" if custom_base else resolve_latest())
+    def install(version):
         version_dir = os.path.join(root, version)
         install_dir = os.path.join(version_dir, target)
         installed = read_installed(install_dir)
         if installed:
-            if track_current:
-                _write_current(root, target, version, today)
             return installed
 
-        file_name = asset_file_name(target)
-        base = custom_base or "{}/download/{}".format(RELEASES_BASE, urllib.parse.quote(version, safe=""))
+        asset = None
+        if version == manifest["version"]:
+            asset = manifest["assets"].get(target)
+            if not asset:
+                raise PackfetchError("No prebuilt fastfetch {} is available for {}".format(version, target))
+        file_name = asset["file"] if asset else asset_file_name(target)
+        base = mirror or "{}/download/{}".format(RELEASES_BASE, urllib.parse.quote(version, safe=""))
         url = "{}/{}".format(base, file_name)
         log("packfetch: downloading fastfetch {} for {}...".format(version, target))
         archive = fetch_archive(url)
-        checksums = fetch_checksums("{}/SHA256SUMS.txt".format(base))
-        expected_sha256 = checksums.get(file_name) if checksums else None
-        if expected_sha256:
-            actual = sha256(archive)
-            if actual != expected_sha256:
-                raise PackfetchError("Checksum mismatch for {}: expected {}, got {}".format(file_name, expected_sha256, actual))
+        if asset:
+            expected_sha256 = asset["sha256"]
+        else:
+            expected_sha256 = (fetch_checksums("{}/SHA256SUMS.txt".format(base)) or {}).get(file_name)
+        if not expected_sha256:
+            raise PackfetchError("No SHA-256 checksum for {} in fastfetch {}".format(file_name, version))
+        actual = sha256(archive)
+        if actual != expected_sha256:
+            raise PackfetchError("Checksum mismatch for {}: expected {}, got {}".format(file_name, expected_sha256, actual))
 
         os.makedirs(version_dir, exist_ok=True)
         staging = os.path.join(version_dir, ".{}-{}-{}".format(target, os.getpid(), secrets.token_hex(4)))
@@ -490,19 +501,26 @@ def ensure_fastfetch(
             except OSError:
                 winner = read_installed(install_dir)
                 if winner:
-                    if track_current:
-                        _write_current(root, target, version, today)
                     return winner
                 raise
-            if track_current:
-                _write_current(root, target, version, today)
             return os.path.join(install_dir, relative)
         finally:
             shutil.rmtree(staging, ignore_errors=True)
-    except PackfetchError:
-        if can_fallback:
-            return current["executable"]
-        raise
+
+    current = _read_current(root, target) if follow_latest else None
+    newer = current if current and _version_tuple(current["version"]) > _version_tuple(manifest["version"]) else None
+
+    if follow_latest and (force_update or (auto_update and (not current or current["checked_date"] != today))):
+        try:
+            latest = resolve_latest()
+            version = latest if _version_tuple(latest) > _version_tuple(manifest["version"]) else manifest["version"]
+            executable = install(version)
+            _write_current(root, target, version, today)
+            return executable
+        except PackfetchError:
+            if force_update:
+                raise
+    return newer["executable"] if newer else install(requested_version or manifest["version"])
 
 
 def _make_executable(path):

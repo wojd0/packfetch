@@ -1,0 +1,101 @@
+{
+  "version": "2.73.1",
+  "assets": {
+    "android-aarch64": {
+      "file": "fastfetch-android-aarch64.tar.gz",
+      "sha256": "099aa9c81539c8ac81abfbb25f37ff4b240741369345f7646a6df6b0cde710fe"
+    },
+    "android-amd64": {
+      "file": "fastfetch-android-amd64.tar.gz",
+      "sha256": "a44926ef2ece7cf8a1f426aadd3679bca3fd7130ec4db97f8b465d09866ff78a"
+    },
+    "android-armv7-a": {
+      "file": "fastfetch-android-armv7-a.tar.gz",
+      "sha256": "14eaa5c68f3e6d70bc78b9c39cae59e1e1d9e57745d0845a3854a4629a64f873"
+    },
+    "freebsd-amd64": {
+      "file": "fastfetch-freebsd-amd64.tar.gz",
+      "sha256": "5efb48fbb6d576475ff44be5ce21591b0123a4a4dc430e44364f8b41f1de43d4"
+    },
+    "haiku-amd64": {
+      "file": "fastfetch-haiku-amd64.tar.gz",
+      "sha256": "54bf23bbd305c053fa9c1de9389ee1b301d5d3bc26142b853c0d05a08f50960a"
+    },
+    "ios-aarch64": {
+      "file": "fastfetch-ios-aarch64.tar.gz",
+      "sha256": "d7368aaa07de4c7cf6b8c5a0e9a2d350117793ecab8a349f02ae428748ee5a3d"
+    },
+    "linux-aarch64-polyfilled": {
+      "file": "fastfetch-linux-aarch64-polyfilled.tar.gz",
+      "sha256": "412f9ba9f96db80d23d4dc36d56a4452d65bff47daf88d2bf2e5918d99c225c1"
+    },
+    "linux-aarch64": {
+      "file": "fastfetch-linux-aarch64.tar.gz",
+      "sha256": "3bec241616475d39bc98d1e039e6e01ebc5ed108a990f5daedd0f7f35159c9d6"
+    },
+    "linux-amd64-polyfilled": {
+      "file": "fastfetch-linux-amd64-polyfilled.tar.gz",
+      "sha256": "62e95406f8d54af8ecdffad047a6c14db418d462bdf38b2731aa277f0d4b631a"
+    },
+    "linux-amd64": {
+      "file": "fastfetch-linux-amd64.tar.gz",
+      "sha256": "2d767ae15277135cb3eafb9b2b03db1f59670b6722bf70a4defbdff2a86ec30e"
+    },
+    "linux-armv7l": {
+      "file": "fastfetch-linux-armv7l.tar.gz",
+      "sha256": "3d375f4f84317f84bcdf116eb548e115ef77880d9a8fad4fcc9c942c12f57e0b"
+    },
+    "linux-i686": {
+      "file": "fastfetch-linux-i686.tar.gz",
+      "sha256": "7f3619ba1663568aa37b3d3e3fc1b936cdbb8396dd89f3efd1f4be60e834c7b4"
+    },
+    "linux-ppc64le": {
+      "file": "fastfetch-linux-ppc64le.tar.gz",
+      "sha256": "2a71b862f604eee2822564df60f14df3b4d3faa8dbcbda703af712e0050bcf64"
+    },
+    "linux-riscv64": {
+      "file": "fastfetch-linux-riscv64.tar.gz",
+      "sha256": "6c92b447371734ad850cfa05aad69b6496d504c720200a1925845304ce6e6ffb"
+    },
+    "linux-s390x": {
+      "file": "fastfetch-linux-s390x.tar.gz",
+      "sha256": "461cd561c975aecf802bd9fae46096b1ff0d1199da56b004e3b915b5da43d068"
+    },
+    "macos-universal": {
+      "file": "fastfetch-macos-universal.tar.gz",
+      "sha256": "3719dd5eae0867bae61a088496ca35a3acc6bf7a798e5f692399fc6ee5443368"
+    },
+    "musl-amd64": {
+      "file": "fastfetch-musl-amd64.tar.gz",
+      "sha256": "7cd507947d5d89d90d25577be0615123e2cbe34a1fecb872af20c187f34f821d"
+    },
+    "netbsd-amd64": {
+      "file": "fastfetch-netbsd-amd64.tar.gz",
+      "sha256": "b040a1cf3f35e0a0524661efa2f37699a4ca7e17089ea6c1f291dd6549d5c04b"
+    },
+    "omnios-amd64": {
+      "file": "fastfetch-omnios-amd64.tar.gz",
+      "sha256": "5d43677503e8be630683997fe9c5d801f50f6ed93896ce495dea428856ddd7e0"
+    },
+    "openbsd-amd64": {
+      "file": "fastfetch-openbsd-amd64.tar.gz",
+      "sha256": "5c3799a7f30008622b4964a976c6b31606397a71deebd5661bf7d521e22ea55c"
+    },
+    "solaris-amd64": {
+      "file": "fastfetch-solaris-amd64.tar.gz",
+      "sha256": "41c5e4d25477db676aba75449053eefe1a2116631d4ee02f14811534db9a6d6e"
+    },
+    "tvos-aarch64": {
+      "file": "fastfetch-tvos-aarch64.tar.gz",
+      "sha256": "8de7a10761e51b71409f0622a91791f830a92351133c5416ebdda360f2c5b22d"
+    },
+    "windows-aarch64": {
+      "file": "fastfetch-windows-aarch64.zip",
+      "sha256": "bde398dfd7c917506a1277519e7f7f7cf23a826b97c5c06458b02ad9e7ee7882"
+    },
+    "windows-amd64": {
+      "file": "fastfetch-windows-amd64.zip",
+      "sha256": "1fa6d2e258d128c4853aa28e1adaa66e67aaa407efa87b30a4d742c71f3e593c"
+    }
+  }
+}

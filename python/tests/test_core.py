@@ -1,5 +1,6 @@
 import datetime
 import os
+import re
 import struct
 import unittest
 
@@ -119,7 +120,7 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
         self.resolve_count = 0
         self.latest_version = "9.9.9"
 
-    def context(self, archive, file_name="fastfetch-linux-amd64.tar.gz", include_checksums=True):
+    def context(self, archive, file_name="fastfetch-linux-amd64.tar.gz", include_checksums=True, pinned="2.72.0"):
         def resolve_latest():
             self.resolve_count += 1
             return self.latest_version
@@ -131,7 +132,9 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
         def fetch_checksums(url):
             return {file_name: _core.sha256(archive)} if include_checksums else None
 
+        target = re.sub(r"\.(tar\.gz|zip)$", "", file_name[len("fastfetch-") :])
         return {
+            "manifest": {"version": pinned, "assets": {target: {"file": file_name, "sha256": _core.sha256(archive)}}},
             "env": {"PACKFETCH_CACHE_DIR": self.cache},
             "resolve_latest": resolve_latest,
             "fetch_archive": fetch_archive,
@@ -139,14 +142,50 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
             "log": lambda message: None,
         }
 
-    def test_resolves_downloads_and_caches(self):
-        context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
+    def test_downloads_the_pinned_release(self):
+        context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]), include_checksums=False)
         first = _core.ensure_fastfetch(system=LINUX, **context)
-        self.assertEqual(first, os.path.join(self.cache, "9.9.9", "linux-amd64", "x", "usr", "bin", "fastfetch"))
+        self.assertEqual(first, os.path.join(self.cache, "2.72.0", "linux-amd64", "x", "usr", "bin", "fastfetch"))
         self.assertEqual(self.read(first), b"bin")
         self.assertEqual(_core.ensure_fastfetch(system=LINUX, **context), first)
-        self.assertEqual(self.requests, ["https://github.com/fastfetch-cli/fastfetch/releases/download/9.9.9/fastfetch-linux-amd64.tar.gz"])
-        self.assertEqual(self.resolve_count, 1)
+        self.assertEqual(self.requests, ["https://github.com/fastfetch-cli/fastfetch/releases/download/2.72.0/fastfetch-linux-amd64.tar.gz"])
+        self.assertEqual(self.resolve_count, 0)
+
+    def test_pinned_hash_mismatch(self):
+        context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
+        context["manifest"]["assets"]["linux-amd64"]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(_core.PackfetchError, "Checksum mismatch"):
+            _core.ensure_fastfetch(system=LINUX, **context)
+
+    def test_pinned_release_replaces_an_older_cached_update(self):
+        self.latest_version = "2.73.1"
+        context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
+        _core.ensure_fastfetch(system=LINUX, **dict(context, env=dict(context["env"], PACKFETCH_UPDATE="1")))
+        context["manifest"]["version"] = "2.74.0"
+        self.assertIn("2.74.0", _core.ensure_fastfetch(system=LINUX, **context))
+
+    def test_update_does_not_go_below_the_pinned_release(self):
+        self.latest_version = "2.70.0"
+        context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
+        context["env"]["PACKFETCH_UPDATE"] = "1"
+        self.assertIn("2.72.0", _core.ensure_fastfetch(system=LINUX, **context))
+
+    def test_first_auto_update_failure_uses_the_pinned_release(self):
+        context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
+        context["env"]["PACKFETCH_AUTO_UPDATE"] = "1"
+
+        def fail_resolve():
+            raise _core.PackfetchError("network down")
+
+        context["resolve_latest"] = fail_resolve
+        self.assertIn("2.72.0", _core.ensure_fastfetch(system=LINUX, **context))
+
+    def test_ships_a_pinned_hash_for_each_release_asset(self):
+        manifest = _core.load_manifest()
+        self.assertRegex(manifest["version"], r"^\d+\.\d+\.\d+$")
+        for target, asset in manifest["assets"].items():
+            self.assertEqual(asset["file"], _core.asset_file_name(target))
+            self.assertRegex(asset["sha256"], r"^[0-9a-f]{64}$")
 
     def test_updates_when_packfetch_update_is_set(self):
         self.latest_version = "2.72.0"
@@ -158,9 +197,9 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
         update_env = dict(context["env"], PACKFETCH_UPDATE="1")
         updated = _core.ensure_fastfetch(system=LINUX, **dict(context, env=update_env))
         self.assertIn("2.73.1", updated)
-        self.assertEqual(self.resolve_count, 2)
+        self.assertEqual(self.resolve_count, 1)
         self.assertEqual(_core.ensure_fastfetch(system=LINUX, **context), updated)
-        self.assertEqual(self.resolve_count, 2)
+        self.assertEqual(self.resolve_count, 1)
 
     def test_does_not_auto_update_by_default(self):
         self.latest_version = "2.72.0"
@@ -172,7 +211,7 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
         self.latest_version = "2.73.1"
         day[0] = datetime.date(2026, 12, 21)
         self.assertEqual(_core.ensure_fastfetch(system=LINUX, now=now, **context), first)
-        self.assertEqual(self.resolve_count, 1)
+        self.assertEqual(self.resolve_count, 0)
 
     def test_auto_updates_once_per_day_when_enabled(self):
         self.latest_version = "2.72.0"
@@ -228,33 +267,24 @@ class EnsureFastfetchTest(TempDirMixin, unittest.TestCase):
         with self.assertRaisesRegex(_core.PackfetchError, "network down"):
             _core.ensure_fastfetch(system=LINUX, now=now, **dict(offline, env=update_env))
 
-    def test_pinned_version_does_not_overwrite_current(self):
-        self.latest_version = "2.73.1"
+    def test_requested_version_does_not_change_the_default(self):
         context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
-        latest = _core.ensure_fastfetch(system=LINUX, **context)
-        self.assertIn("2.73.1", latest)
-
-        pinned_env = dict(context["env"], PACKFETCH_VERSION="2.70.0")
-        pinned = _core.ensure_fastfetch(system=LINUX, **dict(context, env=pinned_env))
-        self.assertIn("2.70.0", pinned)
-        self.assertEqual(self.resolve_count, 1)
-        self.assertEqual(_core.ensure_fastfetch(system=LINUX, **context), latest)
+        standard = _core.ensure_fastfetch(system=LINUX, **context)
+        requested_env = dict(context["env"], PACKFETCH_VERSION="2.70.0")
+        self.assertIn("2.70.0", _core.ensure_fastfetch(system=LINUX, **dict(context, env=requested_env)))
+        self.assertEqual(self.resolve_count, 0)
+        self.assertEqual(_core.ensure_fastfetch(system=LINUX, **context), standard)
 
     def test_windows_zip(self):
         context = self.context(make_zip([("fastfetch.exe", b"exe")]), "fastfetch-windows-amd64.zip")
         executable = _core.ensure_fastfetch(system={"platform": "win32", "arch": "x64"}, **context)
         self.assertEqual(os.path.basename(executable), "fastfetch.exe")
 
-    def test_checksum_mismatch(self):
-        context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))
-        context["fetch_checksums"] = lambda url: {"fastfetch-linux-amd64.tar.gz": "0" * 64}
-        with self.assertRaisesRegex(_core.PackfetchError, "Checksum mismatch"):
-            _core.ensure_fastfetch(system=LINUX, **context)
-
-    def test_missing_checksums_file_is_allowed(self):
+    def test_requested_version_without_checksum_is_refused(self):
         context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]), include_checksums=False)
-        executable = _core.ensure_fastfetch(system=LINUX, **context)
-        self.assertEqual(self.read(executable), b"bin")
+        context["env"]["PACKFETCH_VERSION"] = "2.70.0"
+        with self.assertRaisesRegex(_core.PackfetchError, "No SHA-256 checksum"):
+            _core.ensure_fastfetch(system=LINUX, **context)
 
     def test_download_base_skips_latest_resolution(self):
         context = self.context(make_tar_gz([("x/usr/bin/fastfetch", b"bin", 0o755)]))

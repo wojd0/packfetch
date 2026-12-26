@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { loadManifest } from "../lib/install.js";
 import { assetFileName, machoMinimumOs, macosVersionFromDarwin, meetsMinimumOs, resolveTarget } from "../lib/platform.js";
 
 const cases = [
@@ -37,6 +38,13 @@ for (const [system, expected] of cases) {
     assert.equal(resolveTarget(system), expected);
   });
 }
+
+test("pins a release asset for each target that packfetch can select", () => {
+  const { assets } = loadManifest();
+  for (const [, target] of cases) {
+    if (target) assert.ok(assets[target], target);
+  }
+});
 
 test("maps targets to release archive file names", () => {
   assert.equal(assetFileName("linux-amd64"), "fastfetch-linux-amd64.tar.gz");

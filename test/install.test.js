@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { cacheRoot, ensureFastfetch, parseChecksums, parseTagFromLocation, sha256 } from "../lib/install.js";
+import { cacheRoot, ensureFastfetch, loadManifest, parseChecksums, parseTagFromLocation, sha256 } from "../lib/install.js";
+import { assetFileName } from "../lib/platform.js";
 import { makeTarGz, makeZip } from "./helpers.js";
 
 const pathExecutable = process.platform === "win32" ? "fastfetch.exe" : "fastfetch";
@@ -21,7 +22,7 @@ function thinMacho(major, minor = 0) {
   return slice;
 }
 
-function setup(t, archive, { file = "fastfetch-linux-amd64.tar.gz", version = "9.9.9", includeChecksums = true } = {}) {
+function setup(t, archive, { file = "fastfetch-linux-amd64.tar.gz", version = "9.9.9", includeChecksums = true, pinned = "2.72.0" } = {}) {
   const cache = mkdtempSync(path.join(os.tmpdir(), "packfetch-cache-"));
   t.after(() => rmSync(cache, { recursive: true, force: true }));
   const requests = [];
@@ -36,6 +37,7 @@ function setup(t, archive, { file = "fastfetch-linux-amd64.tar.gz", version = "9
     return archive;
   };
   const fetchChecksums = async () => (includeChecksums ? new Map([[file, sha256(archive)]]) : undefined);
+  const target = file.replace(/^fastfetch-/, "").replace(/\.(tar\.gz|zip)$/, "");
   return {
     cache,
     requests,
@@ -48,24 +50,63 @@ function setup(t, archive, { file = "fastfetch-linux-amd64.tar.gz", version = "9
     resolveLatest,
     fetchArchive,
     fetchChecksums,
+    manifest: { version: pinned, assets: { [target]: { file, sha256: sha256(archive) } } },
     env: { PACKFETCH_CACHE_DIR: cache },
     log: () => {},
   };
 }
 
-test("resolves latest, downloads, verifies, extracts, and caches without re-querying", async (t) => {
+test("downloads the pinned release, verifies the pinned hash, and never asks for the latest release", async (t) => {
   const archive = makeTarGz([{ name: "fastfetch-linux-amd64/usr/bin/fastfetch", data: "bin", mode: 0o755 }]);
-  const context = setup(t, archive);
+  const context = setup(t, archive, { includeChecksums: false });
   const first = await ensureFastfetch({ ...context, system: linux });
-  assert.equal(first, path.join(context.cache, "9.9.9", "linux-amd64", "fastfetch-linux-amd64", "usr", "bin", "fastfetch"));
+  assert.equal(first, path.join(context.cache, "2.72.0", "linux-amd64", "fastfetch-linux-amd64", "usr", "bin", "fastfetch"));
   assert.equal(readFileSync(first, "utf8"), "bin");
-  assert.deepEqual(context.requests, ["https://github.com/fastfetch-cli/fastfetch/releases/download/9.9.9/fastfetch-linux-amd64.tar.gz"]);
-  assert.equal(context.resolveCount, 1);
+  assert.deepEqual(context.requests, ["https://github.com/fastfetch-cli/fastfetch/releases/download/2.72.0/fastfetch-linux-amd64.tar.gz"]);
 
   const second = await ensureFastfetch({ ...context, system: linux });
   assert.equal(second, first);
   assert.equal(context.requests.length, 1);
-  assert.equal(context.resolveCount, 1);
+  assert.equal(context.resolveCount, 0);
+});
+
+test("rejects a download that does not match the pinned hash, even if SHA256SUMS.txt agrees with it", async (t) => {
+  const archive = makeTarGz([{ name: "x/usr/bin/fastfetch", data: "bin" }]);
+  const context = setup(t, archive);
+  context.manifest.assets["linux-amd64"].sha256 = "0".repeat(64);
+  await assert.rejects(ensureFastfetch({ ...context, system: linux }), /Checksum mismatch/);
+});
+
+test("replaces a cached newer release once the pinned release catches up", async (t) => {
+  const archive = makeTarGz([{ name: "x/usr/bin/fastfetch", data: "bin", mode: 0o755 }]);
+  const context = setup(t, archive, { version: "2.73.1" });
+  await ensureFastfetch({ ...context, env: { ...context.env, PACKFETCH_UPDATE: "1" }, system: linux });
+
+  const upgraded = await ensureFastfetch({ ...context, manifest: { ...context.manifest, version: "2.74.0" }, system: linux });
+  assert.ok(upgraded.includes(path.join("2.74.0", "linux-amd64")));
+});
+
+test("does not go below the pinned release when the latest release is older", async (t) => {
+  const archive = makeTarGz([{ name: "x/usr/bin/fastfetch", data: "bin", mode: 0o755 }]);
+  const context = setup(t, archive, { version: "2.70.0" });
+  const updated = await ensureFastfetch({ ...context, env: { ...context.env, PACKFETCH_UPDATE: "1" }, system: linux });
+  assert.ok(updated.includes(path.join("2.72.0", "linux-amd64")));
+});
+
+test("refuses a release without a checksum", async (t) => {
+  const archive = makeTarGz([{ name: "x/usr/bin/fastfetch", data: "bin" }]);
+  const context = setup(t, archive, { includeChecksums: false });
+  context.env.PACKFETCH_VERSION = "2.70.0";
+  await assert.rejects(ensureFastfetch({ ...context, system: linux }), /No SHA-256 checksum/);
+});
+
+test("ships a pinned hash for each release asset", () => {
+  const manifest = loadManifest();
+  assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
+  for (const [target, asset] of Object.entries(manifest.assets)) {
+    assert.equal(asset.file, assetFileName(target));
+    assert.match(asset.sha256, /^[0-9a-f]{64}$/);
+  }
 });
 
 test("updates cached version when PACKFETCH_UPDATE=1", async (t) => {
@@ -77,11 +118,11 @@ test("updates cached version when PACKFETCH_UPDATE=1", async (t) => {
   context.setVersion("2.73.1");
   const updated = await ensureFastfetch({ ...context, env: { ...context.env, PACKFETCH_UPDATE: "1" }, system: linux });
   assert.ok(updated.includes(path.join("2.73.1", "linux-amd64")));
-  assert.equal(context.resolveCount, 2);
+  assert.equal(context.resolveCount, 1);
 
   const cached = await ensureFastfetch({ ...context, system: linux });
   assert.equal(cached, updated);
-  assert.equal(context.resolveCount, 2);
+  assert.equal(context.resolveCount, 1);
 });
 
 test("does not auto-update by default on a new day", async (t) => {
@@ -96,7 +137,7 @@ test("does not auto-update by default on a new day", async (t) => {
 
   const nextDay = await ensureFastfetch({ ...context, system: linux, now });
   assert.equal(nextDay, first);
-  assert.equal(context.resolveCount, 1);
+  assert.equal(context.resolveCount, 0);
 });
 
 test("checks for updates once per day when PACKFETCH_AUTO_UPDATE=1", async (t) => {
@@ -165,18 +206,26 @@ test("falls back to cached binary if daily auto-update check fails, unless PACKF
   );
 });
 
-test("uses PACKFETCH_VERSION without resolving latest or changing current pointer", async (t) => {
+test("falls back to the pinned release if the first auto-update check fails", async (t) => {
   const archive = makeTarGz([{ name: "x/usr/bin/fastfetch", data: "bin", mode: 0o755 }]);
-  const context = setup(t, archive, { version: "2.73.1" });
-  const latest = await ensureFastfetch({ ...context, system: linux });
-  assert.ok(latest.includes("2.73.1"));
+  const context = setup(t, archive);
+  const resolveLatest = async () => {
+    throw new Error("network down");
+  };
+  const executable = await ensureFastfetch({ ...context, resolveLatest, env: { ...context.env, PACKFETCH_AUTO_UPDATE: "1" }, system: linux });
+  assert.ok(executable.includes(path.join("2.72.0", "linux-amd64")));
+});
 
-  const pinned = await ensureFastfetch({ ...context, env: { ...context.env, PACKFETCH_VERSION: "2.70.0" }, system: linux });
-  assert.ok(pinned.includes("2.70.0"));
-  assert.equal(context.resolveCount, 1);
+test("uses PACKFETCH_VERSION with SHA256SUMS.txt without asking for the latest release or changing the default", async (t) => {
+  const archive = makeTarGz([{ name: "x/usr/bin/fastfetch", data: "bin", mode: 0o755 }]);
+  const context = setup(t, archive);
+  const standard = await ensureFastfetch({ ...context, system: linux });
 
-  const after = await ensureFastfetch({ ...context, system: linux });
-  assert.equal(after, latest);
+  const requested = await ensureFastfetch({ ...context, env: { ...context.env, PACKFETCH_VERSION: "2.70.0" }, system: linux });
+  assert.ok(requested.includes("2.70.0"));
+  assert.equal(context.resolveCount, 0);
+
+  assert.equal(await ensureFastfetch({ ...context, system: linux }), standard);
 });
 
 test("finds fastfetch.exe in a Windows zip archive", async (t) => {
@@ -190,29 +239,15 @@ test("finds fastfetch.exe in a Windows zip archive", async (t) => {
   assert.equal(readFileSync(executable, "utf8"), "exe");
 });
 
-test("rejects an archive with a wrong checksum", async (t) => {
-  const archive = makeTarGz([{ name: "x/usr/bin/fastfetch", data: "bin" }]);
-  const context = setup(t, archive);
-  context.fetchChecksums = async () => new Map([["fastfetch-linux-amd64.tar.gz", "0".repeat(64)]]);
-  await assert.rejects(ensureFastfetch({ ...context, system: linux }), /Checksum mismatch/);
-});
-
-test("works when SHA256SUMS.txt is not present (404)", async (t) => {
-  const archive = makeTarGz([{ name: "x/usr/bin/fastfetch", data: "bin" }]);
-  const context = setup(t, archive, { includeChecksums: false });
-  const executable = await ensureFastfetch({ ...context, system: linux });
-  assert.equal(readFileSync(executable, "utf8"), "bin");
-});
-
 test("rejects an archive without the fastfetch executable", async (t) => {
   const archive = makeTarGz([{ name: "x/usr/bin/other", data: "bin" }]);
   const context = setup(t, archive);
   await assert.rejects(ensureFastfetch({ ...context, system: linux }), /does not contain fastfetch/);
 });
 
-test("uses PACKFETCH_DOWNLOAD_BASE as the download mirror without resolving GitHub latest", async (t) => {
+test("downloads the pinned release from PACKFETCH_DOWNLOAD_BASE and verifies the pinned hash", async (t) => {
   const archive = makeTarGz([{ name: "x/usr/bin/fastfetch", data: "bin" }]);
-  const context = setup(t, archive);
+  const context = setup(t, archive, { includeChecksums: false });
   context.env.PACKFETCH_DOWNLOAD_BASE = "https://mirror.test/ff/";
   await ensureFastfetch({ ...context, system: linux });
   assert.deepEqual(context.requests, ["https://mirror.test/ff/fastfetch-linux-amd64.tar.gz"]);

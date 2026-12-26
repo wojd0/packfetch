@@ -41,7 +41,7 @@ class BuildWheelsTest(TempDirMixin, unittest.TestCase):
             self.assertIn("packfetch/__main__.py", names)
             self.assertIn("packfetch/_core.py", names)
             self.assertFalse(any(name.startswith("packfetch/_fastfetch/") for name in names))
-            self.assertNotIn("packfetch/fastfetch.json", names)
+            self.assertEqual(archive.read("packfetch/fastfetch.json"), self.read(os.path.join(ROOT, "fastfetch.json")))
             wheel_file = archive.read("packfetch-1.2.3.dist-info/WHEEL").decode()
             self.assertIn("Root-Is-Purelib: true", wheel_file)
             self.assertIn("Tag: py3-none-any", wheel_file)

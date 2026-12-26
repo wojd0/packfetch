@@ -79,6 +79,8 @@ def python_sources():
         if name.endswith(".py"):
             with open(os.path.join(source_dir, name), "rb") as handle:
                 files["packfetch/" + name] = (handle.read(), 0o644)
+    with open(os.path.join(ROOT, "fastfetch.json"), "rb") as handle:
+        files["packfetch/fastfetch.json"] = (handle.read(), 0o644)
     return files
 
 

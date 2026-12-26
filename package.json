@@ -29,12 +29,14 @@
   },
   "files": [
     "bin",
-    "lib"
+    "lib",
+    "fastfetch.json"
   ],
   "scripts": {
     "test": "node --test",
     "test:python": "python3 -m unittest discover -s python -t python",
-    "build:wheels": "python3 scripts/build_wheels.py"
+    "build:wheels": "python3 scripts/build_wheels.py",
+    "update-fastfetch": "node scripts/update-fastfetch.js"
   },
   "engines": {
     "node": ">=20"
